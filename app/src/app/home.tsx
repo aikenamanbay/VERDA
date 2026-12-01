@@ -2,18 +2,15 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authText, palette, screenSpacing } from '@/components/verda-auth';
 import { useVerdaDemo } from '@/components/verda-demo';
+import { useHomeSummary } from '@/data';
 
-// Keep the readings separate from the layout so Firestore can supply them later.
-const dashboard = {
-  bedCount: 6,
-  lastUpdateLabel: 'Updated 4 s ago',
-  readings: { airTemp: 24.5, airHumidity: 68, soilMoisture: 59, light: 42 },
-};
+const formatTime = (date: Date) =>
+  date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const issues = [
   {
@@ -38,23 +35,32 @@ const issues = [
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { bedCount, lastUpdateLabel, readings } = dashboard;
+  const { state, refreshing, refresh } = useHomeSummary();
+  const live = state.status === 'ready' ? state.data : null;
+  const bedCount = live?.bedCount ?? 6;
+  // Without fresh Firestore data the cards show a dash, never demo numbers.
+  const show = (value: number | undefined, unit: string) => (value === undefined ? '—' : `${value}${unit}`);
+  const lastUpdateLabel = state.status === 'loading' ? 'Loading from Firebase…'
+    : state.status === 'error' ? 'No live data'
+    : live?.updatedAt ? `Updated ${formatTime(live.updatedAt)}` : `Loaded ${formatTime(live!.fetchedAt)}`;
   const { cooling, watering, mode } = useVerdaDemo();
   const activeIssues = issues.filter((issue) => issue.zone === 'A' ? !cooling : !watering);
   const count = activeIssues.length;
   const status = count === 0 ? 'Everything is fine' : count === 1 ? '1 bed needs you' : '2 beds need you';
-  const average = `Average of ${bedCount} beds`;
+  const average = live ? `Average of ${bedCount} beds` : state.status === 'loading' ? 'Loading…' : 'Not loaded';
+  const inRange = live ? 'In range' : average;
   const metrics = [
-    { label: 'Air temperature', value: `${readings.airTemp}°`, note: average, icon: require('../../assets/verda/home/imgIconTemp.svg') },
-    { label: 'Air humidity', value: `${readings.airHumidity}%`, note: 'In range', icon: require('../../assets/verda/home/imgIconDrop1.svg') },
-    { label: 'Soil moisture', value: `${readings.soilMoisture}%`, note: average, icon: require('../../assets/verda/home/imgIconSprout.svg') },
-    { label: 'Light', value: `${readings.light} klx`, note: 'In range', icon: require('../../assets/verda/home/imgIconSun.svg') },
+    { label: 'Air temperature', value: show(live?.readings.airTemp, '°'), note: average, icon: require('../../assets/verda/home/imgIconTemp.svg') },
+    { label: 'Air humidity', value: show(live?.readings.airHumidity, '%'), note: inRange, icon: require('../../assets/verda/home/imgIconDrop1.svg') },
+    { label: 'Soil moisture', value: show(live?.readings.soilMoisture, '%'), note: average, icon: require('../../assets/verda/home/imgIconSprout.svg') },
+    { label: 'Light', value: show(live?.readings.light, ' klx'), note: inRange, icon: require('../../assets/verda/home/imgIconSun.svg') },
   ];
 
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
-      <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+      <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.white} />}>
         <View style={styles.heroBackground} pointerEvents="none">
           <Image source={require('../../assets/verda/home/imgScene.png')} contentFit="cover" style={StyleSheet.absoluteFill} />
           <LinearGradient colors={['rgba(5,31,64,0)', 'rgba(5,31,64,0.45)']} style={StyleSheet.absoluteFill} />
@@ -76,10 +82,32 @@ export default function HomeScreen() {
                 <Image source={require('../../assets/verda/home/imgEllipse.svg')} style={styles.dot} />
                 <Text style={styles.lightCaption}>{lastUpdateLabel}</Text>
                 <Text style={[styles.caption, styles.mode]}>{mode}</Text>
+                <Pressable accessibilityLabel="Refresh readings" accessibilityRole="button" onPress={refresh}
+                  disabled={refreshing || state.status === 'loading'} style={styles.refresh}>
+                  {refreshing || state.status === 'loading'
+                    ? <ActivityIndicator size="small" color={palette.forest} />
+                    : <Text style={[styles.caption, styles.refreshText]}>Refresh</Text>}
+                </Pressable>
               </View>
             </View>
           </View>
           <View style={[styles.sheet, { paddingBottom: 90 + Math.max(20, insets.bottom - 14) }]}>
+            {state.status === 'error' && (
+              <View accessibilityRole="alert" style={[styles.issue, styles.loadError]}>
+                <View style={styles.issueCopy}>
+                  <Text style={[styles.body, styles.loadErrorText]}>Could not load live readings</Text>
+                  <Text style={[styles.caption, styles.loadErrorText]}>{state.message}</Text>
+                </View>
+                <Pressable accessibilityRole="button" onPress={refresh} style={styles.retry}>
+                  <Text style={[styles.caption, styles.refreshText]}>Try again</Text>
+                </Pressable>
+                {state.message.includes('Log in') && (
+                  <Pressable accessibilityRole="button" onPress={() => router.push('/login')} style={styles.retry}>
+                    <Text style={[styles.caption, styles.refreshText]}>Log in</Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
             {activeIssues.map((issue) => (
               <Pressable key={issue.title} accessibilityRole="button" style={[styles.issue, { backgroundColor: issue.background }]}
                 onPress={() => router.push({ pathname: '/zone/[id]', params: { id: issue.zone } })}>
@@ -149,6 +177,11 @@ const styles = StyleSheet.create({
   metricValue: { fontFamily: 'Onest', fontSize: 30, lineHeight: 34, letterSpacing: -0.9, color: palette.forest },
   iconBadge: { width: 30, height: 30, borderRadius: 15, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 8, height: 8 },
+  refresh: { minWidth: 64, minHeight: 24, borderRadius: 8, backgroundColor: palette.lime, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  refreshText: { color: palette.forest },
+  loadError: { backgroundColor: '#FDE7E4', flexWrap: 'wrap' },
+  loadErrorText: { color: '#B3261E' },
+  retry: { borderRadius: 16, backgroundColor: palette.white, paddingHorizontal: 12, paddingVertical: 8 },
   icon17: { width: 17, height: 17 },
   icon20: { width: 20, height: 20 },
   icon22: { width: 22, height: 22 },

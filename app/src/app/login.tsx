@@ -1,13 +1,37 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { authText, Brand, Button, palette, Scene, screenSpacing } from '@/components/verda-auth';
+import { firebaseConfigError, signIn, signInErrorMessage } from '@/data';
 
 export default function LoginScreen() {
-  const [showError, setShowError] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(firebaseConfigError);
+  const showError = error !== null;
+
+  async function logIn() {
+    if (!email.trim() || !password) {
+      setError('Enter your email and password.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await signIn(email, password);
+      setPassword('');
+      router.replace('/home');
+    } catch (cause) {
+      setError(signInErrorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <View style={styles.screen}>
       <Scene login />
@@ -27,7 +51,8 @@ export default function LoginScreen() {
                 <View style={styles.inputShell}>
                   <Image style={styles.icon} source={require('../../assets/verda/1-imgIconMail.svg')} />
                   <TextInput accessibilityLabel="Email" style={styles.input} placeholder="aigerim@verda.app"
-                    placeholderTextColor="#5F6D65" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+                    placeholderTextColor="#5F6D65" keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+                    autoComplete="email" textContentType="username" value={email} onChangeText={setEmail} editable={!busy} />
                 </View>
               </View>
               <View style={styles.field}>
@@ -35,17 +60,16 @@ export default function LoginScreen() {
                 <View style={[styles.inputShell, showError && styles.invalid]}>
                   <Image style={styles.icon} source={require('../../assets/verda/1-imgIconLock.svg')}
                     tintColor={showError ? palette.error : undefined} />
-                  <TextInput key={String(showError)} accessibilityLabel="Password" style={styles.input}
-                    placeholder={showError ? '••••••••' : '••••••••••••'} placeholderTextColor="#5F6D65" secureTextEntry />
+                  <TextInput accessibilityLabel="Password" style={styles.input}
+                    placeholder={showError ? '••••••••' : '••••••••••••'} placeholderTextColor="#5F6D65" secureTextEntry
+                    autoComplete="password" textContentType="password" value={password} editable={!busy}
+                    onChangeText={(text) => { setPassword(text); if (error && !firebaseConfigError) setError(null); }}
+                    onSubmitEditing={logIn} returnKeyType="go" />
                 </View>
-                {showError && <Text accessibilityRole="alert" style={styles.error}>Wrong email or password. Check both and try again.</Text>}
+                {showError && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
               </View>
-              {showError ? <Button label="Try again" onPress={() => setShowError(false)} /> : (
-                <>
-                  <Button label="Log in" onPress={() => router.replace('/home')} />
-                  <Button label="Show wrong password state" tone="white" onPress={() => setShowError(true)} />
-                </>
-              )}
+              {busy ? <ActivityIndicator color={palette.green} style={styles.busy} />
+                : <Button label={showError && !firebaseConfigError ? 'Try again' : 'Log in'} onPress={logIn} />}
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -66,5 +90,6 @@ const styles = StyleSheet.create({
   icon: { width: 20, height: 20 },
   input: { flex: 1, paddingVertical: 8, fontFamily: 'Onest', color: palette.forest, fontSize: 15 },
   invalid: { borderColor: palette.error, backgroundColor: '#FDE7E4' },
+  busy: { minHeight: 52 },
   error: { fontFamily: 'Onest', color: palette.error, fontSize: 13, lineHeight: 18 },
 });

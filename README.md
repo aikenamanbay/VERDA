@@ -29,7 +29,7 @@ Team responsibilities are listed above. Application development starts in Week 3
 |---|---|---|
 | 1 | Idea and team ([project charter PDF](docs/VERDA-Week1-Project-Charter.pdf)) | Complete |
 | 2 | Design ([documentation](docs/week2-review/README.md), [PDF](docs/week2-review/VERDA-Week2-Design-Supplement.pdf), [app diagram](design/week2-review/architecture.svg)) | Prototype and documents available |
-| 3 | App skeleton and test data | Not started |
+| 3 | App skeleton and test data | In progress: all screens in `app/`, Home reads Firestore |
 | 4 | Login, dashboard and device control (M1–M3) | Planned |
 | 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Planned |
 | 6 | Signature feature and final defense | Planned |
@@ -56,4 +56,23 @@ The Week 2 documentation lists the remaining prototype fixes before the defense.
 - [brief/](brief/) contains the team’s idea presentation.
 - [docs/](docs/) contains the Week 1 charter and Week 2 documents.
 - [design/week2-review/](design/week2-review/) contains the current architecture diagram.
-- Application setup and run instructions will be added in Week 3.
+- [app/](app/) is the Expo app. Screens live in `app/src/app/`, shared UI in `app/src/components/`.
+- [app/src/data/](app/src/data/) is the data layer: Firebase setup (`firebase.ts`), sign-in (`auth.ts`), Firestore reads (`greenhouse.ts`) and the Home hook (`use-home-summary.ts`). Screens import from `@/data` only.
+- [firebase/firestore.rules](firebase/firestore.rules) is the reference copy of the Firestore read rules.
+
+## Run the app (Week 3)
+
+You need Node.js 20+ and either the Expo Go app on a phone, an Android emulator or the iOS Simulator.
+
+```bash
+cd app
+npm install
+cp .env.example .env.local   # then fill in the Firebase web config
+npx expo start
+```
+
+Press `a` for the Android emulator, `i` for the iOS Simulator, or scan the QR code with Expo Go. Log in with the test account (ask the team; the password is never stored in the repository). Home shows the average of the six beds from `greenhouses/verda-demo/zones/A…F`; pull down or tap **Refresh** to load fresh values.
+
+Data model: `greenhouses/verda-demo` (`ownerId` = owner UID) → `zones/A…F` with `name, crop, plantCount, airTemp, airHumidity, soilMoisture, light` (klx) and `updatedAt` (Timestamp). Only the owner can read; nothing is public.
+
+Never commit `.env.local`, passwords or service-account keys; they are in `.gitignore`.
