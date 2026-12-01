@@ -1,0 +1,112 @@
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { palette, screenSpacing } from '@/components/verda-auth';
+import { beds, demoReadings, useVerdaDemo } from '@/components/verda-demo';
+
+const filters = ['Heat', 'Water', 'Plants'] as const;
+const filterNotes = { Heat: 'Air temperature by zone', Water: 'Soil moisture by zone', Plants: 'Days left to harvest' };
+
+export default function MapScreen() {
+  const { frost } = useLocalSearchParams<{ frost?: string }>();
+  const [filter, setFilter] = useState<(typeof filters)[number]>('Heat');
+  const [visitedBed, setVisitedBed] = useState<string>();
+  const { zoneDevices } = useVerdaDemo();
+  const night = frost === 'yes';
+  const scene = night ? require('../../assets/verda/zones/map-night.webp') : require('../../assets/verda/zones/map-day.webp');
+
+  return (
+    <View style={styles.screen}>
+      <StatusBar style="light" />
+      <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={styles.scroll}>
+        <Image source={scene} style={styles.scene} contentFit="cover" />
+        <SafeAreaView edges={['top', 'left', 'right']}>
+          <View style={[styles.hero, night && styles.nightHero]}>
+            {night && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Back to Cold Night"
+                onPress={() => router.dismissTo('/cold-night')} style={styles.back}>
+                <Image source={require('../../assets/verda/alerts/back.png')} style={styles.backIcon} />
+              </Pressable>
+            )}
+            <View>
+              <Text accessibilityRole="header" style={styles.heading}>{night ? 'Frost risk map' : 'Greenhouse'}</Text>
+              <Text style={styles.heroNote}>{night ? 'Zones A and D · −2° at 04:00' : filterNotes[filter]}</Text>
+            </View>
+          </View>
+          <View style={styles.sheet}>
+            {!night && <View style={styles.filters}>
+              {filters.map((item) => (
+                <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: item === filter }}
+                  onPress={() => setFilter(item)} style={[styles.filter, item === filter && styles.active]}>
+                  <Text style={styles.filterText}>{item}</Text>
+                </Pressable>
+              ))}
+            </View>}
+            <View style={styles.grid}>
+              {[beds.slice(0, 2), beds.slice(2, 4), beds.slice(4)].map((row) => (
+                <View key={row[0].id} style={styles.row}>
+                  {row.map((bed) => {
+                    const devices = zoneDevices[bed.id];
+                    const hot = bed.id === 'A' && !devices?.vents;
+                    const dry = bed.id === 'B' && !devices?.water;
+                    const { temp, soil } = demoReadings(bed, devices);
+                    const value = night ? `${bed.night}°` : filter === 'Plants' ? `${bed.days} d` : filter === 'Water' ? `${soil}%` : `${temp}°`;
+                    const borderColor = night && (bed.id === 'A' || bed.id === 'D') ? '#5596DE'
+                      : !night && ((filter === 'Heat' && hot) || (filter === 'Water' && dry)) ? '#FF5B49' : 'transparent';
+                    return (
+                      <Pressable key={bed.id} accessibilityRole="button" accessibilityState={{ selected: visitedBed === bed.id }}
+                        accessibilityLabel={`Zone ${bed.id}, ${bed.crop}, ${value}`}
+                        onPress={() => {
+                          setVisitedBed(bed.id);
+                          router.push({ pathname: '/zone/[id]', params: { id: bed.id } });
+                        }}
+                        style={[styles.bed, { borderColor }]}>
+                        <Image source={bed.map} contentFit="cover" style={StyleSheet.absoluteFill} />
+                        {visitedBed === bed.id && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.visited]} />}
+                        <Text style={styles.badge}>{bed.id}</Text>
+                        <Text style={styles.value}>{value}</Text>
+                        <Text style={styles.crop}>{bed.crop}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+              <View pointerEvents="none" style={styles.aisle} />
+              <View style={styles.marker} />
+            </View>
+          </View>
+        </SafeAreaView>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: palette.cream },
+  scroll: { paddingBottom: 105 },
+  scene: { position: 'absolute', top: -20, left: 0, right: 0, height: 590 },
+  hero: { minHeight: 122, paddingHorizontal: screenSpacing.heroInset, paddingTop: 10, gap: 3 },
+  nightHero: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  back: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.white, alignItems: 'center', justifyContent: 'center' },
+  backIcon: { width: 20, height: 20 },
+  heading: { fontFamily: 'Onest', fontSize: 26, lineHeight: 31, color: palette.white },
+  heroNote: { fontFamily: 'Onest', fontSize: 13, color: palette.white },
+  sheet: { padding: screenSpacing.sheetInset, gap: screenSpacing.sectionGap, borderTopLeftRadius: 34, borderTopRightRadius: 34, backgroundColor: palette.cream },
+  filters: { padding: 4, flexDirection: 'row', borderRadius: 28, backgroundColor: palette.white },
+  filter: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 42, borderRadius: 24 },
+  active: { backgroundColor: palette.lime },
+  filterText: { fontFamily: 'Onest', fontSize: 13, color: palette.forest },
+  grid: { padding: 14, gap: 10, backgroundColor: palette.white, borderRadius: 26 },
+  row: { flexDirection: 'row', gap: 36 },
+  bed: { flex: 1, minHeight: 128, overflow: 'hidden', borderRadius: 22, borderWidth: 4, backgroundColor: '#146236', paddingHorizontal: 11, paddingVertical: 12, justifyContent: 'flex-end', alignItems: 'flex-start' },
+  badge: { fontFamily: 'Onest', color: palette.forest, backgroundColor: palette.white, borderRadius: 16, overflow: 'hidden', paddingVertical: 4, paddingHorizontal: 12, marginBottom: 8 },
+  visited: { borderColor: palette.lime, borderWidth: 3, borderRadius: 17 },
+  value: { fontFamily: 'Onest', fontSize: 28, lineHeight: 32, color: palette.white },
+  crop: { fontFamily: 'Onest', fontSize: 13, color: palette.white },
+  aisle: { position: 'absolute', width: 16, top: 14, bottom: 25, left: '50%', marginLeft: -8, borderRadius: 9, backgroundColor: palette.cream, zIndex: -1 },
+  marker: { alignSelf: 'center', width: 56, height: 6, borderRadius: 3, backgroundColor: '#5F6D65' },
+});
