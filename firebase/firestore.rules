@@ -1,0 +1,37 @@
+// Reference read rules for VERDA (Week 3). The live rules are edited in
+// Firebase Console → Firestore Database → Rules. Compare them with this file.
+// Only the owner (ownerId == signed-in UID) can read their greenhouse and its
+// sub-collections. Nothing is public. The app does not write yet, so writes are closed
+// (Firebase Console and the Admin SDK ignore these rules, so test data can still be edited there).
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(greenhouseId) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/greenhouses/$(greenhouseId)).data.ownerId == request.auth.uid;
+    }
+
+    match /greenhouses/{greenhouseId} {
+      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow write: if false;
+
+      match /zones/{zoneId} {
+        allow read: if isOwner(greenhouseId);
+        allow write: if false;
+      }
+      match /devices/{deviceId} {
+        allow read: if isOwner(greenhouseId);
+        allow write: if false;
+      }
+      match /settings/{settingsId} {
+        allow read: if isOwner(greenhouseId);
+        allow write: if false;
+      }
+      match /history/{entryId} {
+        allow read: if isOwner(greenhouseId);
+        allow write: if false;
+      }
+    }
+    // Everything else is closed by default.
+  }
+}

@@ -8,3 +8,9 @@ __pycache__/
 # course materials stay local; only our own deck is shared
 brief/*
 !brief/Supernova.pptx.pdf
+
+# secrets: local env files and Firebase service-account keys
+.env*.local
+*-firebase-adminsdk-*.json
+serviceAccount*.json
+service-account*.json
