@@ -29,7 +29,7 @@ Team responsibilities are listed above. Application development starts in Week 3
 |---|---|---|
 | 1 | Idea and team ([project charter PDF](docs/VERDA-Week1-Project-Charter.pdf)) | Complete |
 | 2 | Design ([documentation](docs/week2-review/README.md), [PDF](docs/week2-review/VERDA-Week2-Design-Supplement.pdf), [app diagram](design/week2-review/architecture.svg)) | Prototype and documents available |
-| 3 | App skeleton and test data | In progress: all screens in `app/`, Home reads Firestore |
+| 3 | App skeleton and test data | Complete: all screens in `app/`, login with Firebase Auth, Home reads Firestore |
 | 4 | Login, dashboard and device control (M1–M3) | Planned |
 | 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Planned |
 | 6 | Signature feature and final defense | Planned |
