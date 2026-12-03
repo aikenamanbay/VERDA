@@ -1,0 +1,38 @@
+# Simulated sensors for the VERDA demo greenhouse.
+# Every 30 minutes it nudges zones A–F toward values that fit the time of day in Almaty
+# and sets updatedAt, so the app shows fresh data until real sensors exist.
+# Needs the repository secret FIREBASE_SERVICE_ACCOUNT (service-account JSON).
+# To stop it: Actions → Sensor simulator → ⋯ → Disable workflow.
+name: Sensor simulator
+
+on:
+  schedule:
+    - cron: '*/30 * * * *' # UTC; GitHub may start scheduled runs a few minutes late
+  workflow_dispatch: # "Run workflow" button for a manual run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sensor-simulator
+  cancel-in-progress: false
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tools/sensor-simulator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/sensor-simulator/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Write simulated readings to Firestore
+        run: node simulate.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

@@ -1,0 +1,16 @@
+{
+  "name": "verda-sensor-simulator",
+  "private": true,
+  "type": "module",
+  "description": "Writes simulated greenhouse readings to Firestore until real sensors exist.",
+  "scripts": {
+    "simulate": "node simulate.mjs",
+    "dry-run": "node simulate.mjs --dry-run"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

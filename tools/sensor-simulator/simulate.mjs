@@ -1,0 +1,111 @@
+// VERDA sensor simulator.
+// Pretends to be the greenhouse sensors until real hardware exists: every run it nudges
+// the readings of zones A–F toward values that fit the time of day in Almaty and sets
+// updatedAt to the server time. GitHub Actions runs it on a schedule
+// (.github/workflows/sensor-simulator.yml).
+//
+// Usage:
+//   FIREBASE_SERVICE_ACCOUNT='<service account JSON>' node simulate.mjs   # write to Firestore
+//   node simulate.mjs --dry-run                                           # print example, no Firebase
+//
+// The service-account key is a secret: keep it in GitHub Secrets or a local file
+// that is never committed. Never paste it into code.
+
+const GREENHOUSE_ID = process.env.GREENHOUSE_ID || 'verda-demo';
+const TIME_ZONE = 'Asia/Almaty';
+
+// Per-bed character: tomatoes in A run hot, lettuce in C stays cool, cucumbers in B dry out fast.
+const zoneProfile = {
+  A: { temp: +4, humidity: -4, dryRate: 1 },
+  B: { temp: 0, humidity: 0, dryRate: 2 },
+  C: { temp: -3, humidity: +3, dryRate: 1 },
+  D: { temp: +1, humidity: 0, dryRate: 1 },
+  E: { temp: 0, humidity: +2, dryRate: 1 },
+  F: { temp: -2, humidity: -1, dryRate: 1 },
+};
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const noise = (size) => (Math.random() * 2 - 1) * size;
+
+/** Hour of day (with minutes as a fraction) in Almaty. */
+export function almatyHour(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(date);
+  const hour = Number(parts.find((p) => p.type === 'hour').value);
+  const minute = Number(parts.find((p) => p.type === 'minute').value);
+  return hour + minute / 60;
+}
+
+/** What the sensors "should" show at this hour, before per-bed differences. */
+export function targetsFor(hour) {
+  const daily = Math.cos(((hour - 14) / 24) * 2 * Math.PI); // 1 at 14:00, -1 at 02:00
+  const daylight = hour >= 6 && hour <= 20 ? Math.sin((Math.PI * (hour - 6)) / 14) : 0;
+  return {
+    airTemp: 20.5 + 6.5 * daily, // about 14° at night, 27° in the afternoon
+    airHumidity: 70 - 8 * daily, // drier in the afternoon
+    light: 45 * daylight, // klx, 0 at night
+  };
+}
+
+/** Next readings for one zone. Moves 30% toward the target each run, so values change smoothly. */
+export function nextReadings(zoneId, current, hour) {
+  const profile = zoneProfile[zoneId] ?? { temp: 0, humidity: 0, dryRate: 1 };
+  const target = targetsFor(hour);
+  const step = (from, to, jitter) => from + (to - from) * 0.3 + noise(jitter);
+
+  let soil = current.soilMoisture - profile.dryRate * Math.random();
+  if (soil < 25) soil = 70 + noise(5); // simulated watering when a bed gets too dry
+
+  return {
+    airTemp: Math.round(clamp(step(current.airTemp, target.airTemp + profile.temp, 0.6), -10, 45)),
+    airHumidity: Math.round(clamp(step(current.airHumidity, target.airHumidity + profile.humidity, 1), 20, 100)),
+    soilMoisture: Math.round(clamp(soil, 0, 100)),
+    light: Math.round(clamp(step(current.light, target.light, 1), 0, 100)),
+  };
+}
+
+async function run() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT is not set. Add the service-account JSON as a GitHub secret.');
+  const serviceAccount = JSON.parse(raw);
+
+  const { initializeApp, cert } = await import('firebase-admin/app');
+  const { getFirestore, FieldValue } = await import('firebase-admin/firestore');
+  initializeApp({ credential: cert(serviceAccount) });
+  const db = getFirestore();
+
+  const hour = almatyHour();
+  const zones = await db.collection('greenhouses').doc(GREENHOUSE_ID).collection('zones').get();
+  if (zones.empty) throw new Error(`No zones in greenhouses/${GREENHOUSE_ID}/zones`);
+
+  const batch = db.batch();
+  for (const doc of zones.docs) {
+    const data = doc.data();
+    const fields = ['airTemp', 'airHumidity', 'soilMoisture', 'light'];
+    if (!fields.every((key) => typeof data[key] === 'number')) {
+      console.warn(`Skipping zone ${doc.id}: a reading is missing or not a number`);
+      continue;
+    }
+    const next = nextReadings(doc.id, data, hour);
+    batch.update(doc.ref, { ...next, updatedAt: FieldValue.serverTimestamp() });
+    console.log(`Zone ${doc.id}: ${fields.map((key) => `${key} ${data[key]}→${next[key]}`).join(', ')}`);
+  }
+  batch.update(db.collection('greenhouses').doc(GREENHOUSE_ID), { lastUpdate: FieldValue.serverTimestamp() });
+  await batch.commit();
+  console.log(`Updated ${zones.size} zones at Almaty hour ${hour.toFixed(2)}`);
+}
+
+function dryRun() {
+  const sample = { A: [31, 64, 63, 42], B: [24, 68, 28, 42], C: [21, 70, 70, 40], D: [25, 68, 66, 40], E: [24, 71, 64, 40], F: [22, 66, 65, 40] };
+  const hour = almatyHour();
+  console.log(`Dry run at Almaty hour ${hour.toFixed(2)}, targets:`, targetsFor(hour));
+  for (const [id, [airTemp, airHumidity, soilMoisture, light]] of Object.entries(sample)) {
+    console.log(id, nextReadings(id, { airTemp, airHumidity, soilMoisture, light }, hour));
+  }
+}
+
+if (process.argv.includes('--dry-run')) dryRun();
+else run().catch((error) => {
+  console.error(error.message);
+  process.exit(1);
+});
