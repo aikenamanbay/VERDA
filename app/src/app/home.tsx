@@ -2,65 +2,58 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authText, palette, screenSpacing } from '@/components/verda-auth';
-import { useVerdaDemo } from '@/components/verda-demo';
-import { useHomeSummary } from '@/data';
+import { ago, formatTemp, localDate, useGreenhouse, type Alert, type Zone } from '@/data';
 
 const formatTime = (date: Date) =>
   date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-const issues = [
-  {
-    zone: 'A',
-    title: 'Zone A is overheating',
-    detail: '31°, limit 28°. Open the vents.',
-    background: '#FDE7E4',
-    color: '#B3261E',
-    icon: require('../../assets/verda/home/imgIconTemp1.svg'),
-    arrow: require('../../assets/verda/home/imgIconRight.svg'),
-  },
-  {
-    zone: 'B',
-    title: 'Zone B is dry',
-    detail: 'Soil 28%, limit 30%. Water it.',
-    background: '#FFF1D2',
-    color: '#7A4B00',
-    icon: require('../../assets/verda/home/imgIconDrop.svg'),
-    arrow: require('../../assets/verda/home/imgIconRight1.svg'),
-  },
-];
+const issueStyle = {
+  danger: { background: '#FDE7E4', color: '#B3261E', icon: require('../../assets/verda/home/imgIconTemp1.svg'), arrow: require('../../assets/verda/home/imgIconRight.svg') },
+  warning: { background: '#FFF1D2', color: '#7A4B00', icon: require('../../assets/verda/home/imgIconDrop.svg'), arrow: require('../../assets/verda/home/imgIconRight1.svg') },
+};
+
+const average = (zones: Zone[], key: 'airTemp' | 'airHumidity' | 'soilMoisture' | 'light') =>
+  Math.round((zones.reduce((sum, zone) => sum + zone[key], 0) / zones.length) * 10) / 10;
+
+/** "In range" only when every bed is inside its crop limits for this reading. */
+function rangeNote(alerts: Alert[], kinds: Alert['kind'][]) {
+  const zones = [...new Set(alerts.filter((alert) => kinds.includes(alert.kind)).map((alert) => alert.zoneId))];
+  return zones.length === 0 ? 'All beds in range' : `Out of range: ${zones.join(', ')}`;
+}
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { state, refreshing, refresh } = useHomeSummary();
-  const live = state.status === 'ready' ? state.data : null;
-  const bedCount = live?.bedCount ?? 6;
-  // Without fresh Firestore data the cards show a dash, never demo numbers.
-  const show = (value: number | undefined, unit: string) => (value === undefined ? '—' : `${value}${unit}`);
-  const lastUpdateLabel = state.status === 'loading' ? 'Loading from Firebase…'
-    : state.status === 'error' ? 'No live data'
-    : live?.updatedAt ? `Updated ${formatTime(live.updatedAt)}` : `Loaded ${formatTime(live!.fetchedAt)}`;
-  const { cooling, watering, mode } = useVerdaDemo();
-  const activeIssues = issues.filter((issue) => issue.zone === 'A' ? !cooling : !watering);
-  const count = activeIssues.length;
-  const status = count === 0 ? 'Everything is fine' : count === 1 ? '1 bed needs you' : '2 beds need you';
-  const average = live ? `Average of ${bedCount} beds` : state.status === 'loading' ? 'Loading…' : 'Not loaded';
-  const inRange = live ? 'In range' : average;
+  const { status, error, zones, alerts, mode, settings, online, updatedAt, lastSync, forecast, checklist, devices, greenhouseName } = useGreenhouse();
+  const ready = status === 'ready' && zones.length > 0;
+  const bedCount = zones.length || 6;
+  const bedsWithIssues = new Set(alerts.map((alert) => alert.zoneId)).size;
+  const title = !ready ? (status === 'loading' ? 'Loading…' : 'No live data')
+    : !online ? 'Offline'
+    : bedsWithIssues === 0 ? 'Everything is fine' : bedsWithIssues === 1 ? '1 bed needs you' : `${bedsWithIssues} beds need you`;
+  const lastUpdateLabel = status === 'loading' ? 'Loading from Firebase…'
+    : !ready ? 'No live data'
+    : !online ? `Last data ${lastSync ? formatTime(lastSync) : '—'}`
+    : updatedAt ? `Updated ${formatTime(updatedAt)} · ${ago(updatedAt)}` : 'Live';
+  const unit = settings.units;
   const metrics = [
-    { label: 'Air temperature', value: show(live?.readings.airTemp, '°'), note: average, icon: require('../../assets/verda/home/imgIconTemp.svg') },
-    { label: 'Air humidity', value: show(live?.readings.airHumidity, '%'), note: inRange, icon: require('../../assets/verda/home/imgIconDrop1.svg') },
-    { label: 'Soil moisture', value: show(live?.readings.soilMoisture, '%'), note: average, icon: require('../../assets/verda/home/imgIconSprout.svg') },
-    { label: 'Light', value: show(live?.readings.light, ' klx'), note: inRange, icon: require('../../assets/verda/home/imgIconSun.svg') },
+    { label: 'Air temperature', value: ready ? formatTemp(average(zones, 'airTemp'), unit) : '—', note: ready ? rangeNote(alerts, ['heat', 'cold']) : '', icon: require('../../assets/verda/home/imgIconTemp.svg') },
+    { label: 'Air humidity', value: ready ? `${average(zones, 'airHumidity')}%` : '—', note: ready ? rangeNote(alerts, ['humid', 'airDry']) : '', icon: require('../../assets/verda/home/imgIconDrop1.svg') },
+    { label: 'Soil moisture', value: ready ? `${average(zones, 'soilMoisture')}%` : '—', note: ready ? rangeNote(alerts, ['dry', 'wet']) : '', icon: require('../../assets/verda/home/imgIconSprout.svg') },
+    { label: 'Light', value: ready ? `${average(zones, 'light')} klx` : '—', note: ready ? `Average of ${bedCount} beds` : '', icon: require('../../assets/verda/home/imgIconSun.svg') },
   ];
+  const frostTonight = forecast && forecast.outdoorLow <= 0 && forecast.forecastDate >= localDate();
+  const ventsOpen = devices['roof-vents']?.isOn ?? false;
+  const todo = Number(ventsOpen) + Number(!checklist.seedlingsCovered);
+  const shownIssues = alerts.slice(0, 3);
 
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
-      <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.white} />}>
+      <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
         <View style={styles.heroBackground} pointerEvents="none">
           <Image source={require('../../assets/verda/home/imgScene.png')} contentFit="cover" style={StyleSheet.absoluteFill} />
           <LinearGradient colors={['rgba(5,31,64,0)', 'rgba(5,31,64,0.45)']} style={StyleSheet.absoluteFill} />
@@ -69,7 +62,7 @@ export default function HomeScreen() {
           <View style={styles.hero}>
             <View style={styles.header}>
               <View style={styles.heading}>
-                <Text style={styles.greenhouse}>Verda Greenhouse</Text>
+                <Text style={styles.greenhouse}>{greenhouseName}</Text>
                 <Text style={styles.lightCaption}>{bedCount} beds · Almaty dacha</Text>
               </View>
               <Pressable accessibilityLabel="Alerts" accessibilityRole="button" onPress={() => router.push('/alerts')} style={styles.bell}>
@@ -77,54 +70,53 @@ export default function HomeScreen() {
               </Pressable>
             </View>
             <View style={styles.status}>
-              <Text accessibilityRole="header" style={authText.title}>{status}</Text>
+              <Text accessibilityRole="header" style={authText.title}>{title}</Text>
               <View style={styles.statusDetails}>
                 <Image source={require('../../assets/verda/home/imgEllipse.svg')} style={styles.dot} />
                 <Text style={styles.lightCaption}>{lastUpdateLabel}</Text>
-                <Text style={[styles.caption, styles.mode]}>{mode}</Text>
-                <Pressable accessibilityLabel="Refresh readings" accessibilityRole="button" onPress={refresh}
-                  disabled={refreshing || state.status === 'loading'} style={styles.refresh}>
-                  {refreshing || state.status === 'loading'
-                    ? <ActivityIndicator size="small" color={palette.forest} />
-                    : <Text style={[styles.caption, styles.refreshText]}>Refresh</Text>}
-                </Pressable>
+                <Text style={[styles.caption, styles.mode]}>{mode === 'auto' ? 'Auto' : 'Manual'}</Text>
+                {status === 'loading'
+                  ? <ActivityIndicator size="small" color={palette.white} />
+                  : <Text style={[styles.caption, styles.refresh, styles.refreshText, !online && styles.offlinePill]}>{online ? 'Live' : 'Offline'}</Text>}
               </View>
             </View>
           </View>
           <View style={[styles.sheet, { paddingBottom: 90 + Math.max(20, insets.bottom - 14) }]}>
-            {state.status === 'error' && (
+            {(status === 'error' || status === 'noGreenhouse') && (
               <View accessibilityRole="alert" style={[styles.issue, styles.loadError]}>
                 <View style={styles.issueCopy}>
                   <Text style={[styles.body, styles.loadErrorText]}>Could not load live readings</Text>
-                  <Text style={[styles.caption, styles.loadErrorText]}>{state.message}</Text>
+                  <Text style={[styles.caption, styles.loadErrorText]}>
+                    {status === 'noGreenhouse' ? 'This account has no greenhouse. Log in with the owner account.' : error}
+                  </Text>
                 </View>
-                <Pressable accessibilityRole="button" onPress={refresh} style={styles.retry}>
-                  <Text style={[styles.caption, styles.refreshText]}>Try again</Text>
-                </Pressable>
-                {state.message.includes('Log in') && (
-                  <Pressable accessibilityRole="button" onPress={() => router.push('/login')} style={styles.retry}>
-                    <Text style={[styles.caption, styles.refreshText]}>Log in</Text>
-                  </Pressable>
-                )}
               </View>
             )}
-            {activeIssues.map((issue) => (
-              <Pressable key={issue.title} accessibilityRole="button" style={[styles.issue, { backgroundColor: issue.background }]}
-                onPress={() => router.push({ pathname: '/zone/[id]', params: { id: issue.zone } })}>
-                <Image source={issue.icon} style={styles.icon22} />
-                <View style={styles.issueCopy}>
-                  <Text style={[styles.body, { color: issue.color }]}>{issue.title}</Text>
-                  <Text style={[styles.caption, { color: issue.color }]}>{issue.detail}</Text>
-                </View>
-                <Image source={issue.arrow} style={styles.icon20} />
+            {shownIssues.map((issue) => {
+              const look = issueStyle[issue.severity];
+              return (
+                <Pressable key={issue.id} accessibilityRole="button" style={[styles.issue, { backgroundColor: look.background }]}
+                  onPress={() => router.push({ pathname: '/zone/[id]', params: { id: issue.zoneId } })}>
+                  <Image source={look.icon} style={styles.icon22} />
+                  <View style={styles.issueCopy}>
+                    <Text style={[styles.body, { color: look.color }]}>{issue.title}</Text>
+                    <Text style={[styles.caption, { color: look.color }]}>{issue.detail}</Text>
+                  </View>
+                  <Image source={look.arrow} style={styles.icon20} />
+                </Pressable>
+              );
+            })}
+            {alerts.length > shownIssues.length && (
+              <Pressable accessibilityRole="button" onPress={() => router.push('/alerts')} style={[styles.issue, styles.more]}>
+                <Text style={[styles.body, styles.frostText]}>{alerts.length - shownIssues.length} more alerts</Text>
               </Pressable>
-            ))}
-            {count === 0 && (
-              <Pressable accessibilityRole="button" onPress={() => router.push('/cold-night')} style={[styles.issue, styles.frost]}>
+            )}
+            {frostTonight && forecast && (
+              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/cold-night', params: { from: 'home' } })} style={[styles.issue, styles.frost]}>
                 <Image source={require('../../assets/verda/home/frost-symbol.png')} style={styles.icon22} />
                 <View style={styles.issueCopy}>
-                  <Text style={[styles.body, styles.frostText]}>Frost tonight, −2° at 04:00</Text>
-                  <Text style={[styles.caption, styles.frostText]}>2 things to do before you leave</Text>
+                  <Text style={[styles.body, styles.frostText]}>Frost tonight, {formatTemp(forecast.outdoorLow, unit)} at {forecast.lowAt}</Text>
+                  <Text style={[styles.caption, styles.frostText]}>{todo === 0 ? 'Ready for tonight. You can leave now' : `${todo} ${todo === 1 ? 'thing' : 'things'} to do before you leave`}</Text>
                 </View>
                 <Image source={require('../../assets/verda/home/frost-chevron.png')} style={styles.icon20} />
               </Pressable>
@@ -159,7 +151,7 @@ const styles = StyleSheet.create({
   greenhouse: { fontFamily: 'Onest', color: palette.white, fontSize: 18, lineHeight: 24 },
   bell: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#E1E7E0', backgroundColor: palette.white, justifyContent: 'center', alignItems: 'center' },
   status: { gap: 10, paddingVertical: 4 },
-  statusDetails: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statusDetails: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   mode: { color: palette.forest, backgroundColor: palette.cream, borderRadius: 8, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 3 },
   lightCaption: { fontFamily: 'Onest', color: palette.white, fontSize: 13, lineHeight: 18 },
   caption: { fontFamily: 'Onest', fontSize: 13, lineHeight: 18 },
@@ -167,6 +159,8 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: palette.cream, borderTopLeftRadius: 34, borderTopRightRadius: 34, paddingTop: 20, paddingHorizontal: screenSpacing.sheetInset, gap: screenSpacing.sectionGap },
   issue: { borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
   frost: { backgroundColor: '#E2EEFC' },
+  more: { backgroundColor: palette.white, justifyContent: 'center' },
+  offlinePill: { backgroundColor: '#FDE7E4', color: '#B3261E', overflow: 'hidden' },
   frostText: { color: palette.forest },
   issueCopy: { flex: 1, gap: 1 },
   metricRow: { flexDirection: 'row', gap: 12 },
@@ -177,11 +171,10 @@ const styles = StyleSheet.create({
   metricValue: { fontFamily: 'Onest', fontSize: 30, lineHeight: 34, letterSpacing: -0.9, color: palette.forest },
   iconBadge: { width: 30, height: 30, borderRadius: 15, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 8, height: 8 },
-  refresh: { minWidth: 64, minHeight: 24, borderRadius: 8, backgroundColor: palette.lime, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  refresh: { minHeight: 24, borderRadius: 8, overflow: 'hidden', backgroundColor: palette.lime, paddingHorizontal: 8, paddingVertical: 3 },
   refreshText: { color: palette.forest },
   loadError: { backgroundColor: '#FDE7E4', flexWrap: 'wrap' },
   loadErrorText: { color: '#B3261E' },
-  retry: { borderRadius: 16, backgroundColor: palette.white, paddingHorizontal: 12, paddingVertical: 8 },
   icon17: { width: 17, height: 17 },
   icon20: { width: 20, height: 20 },
   icon22: { width: 22, height: 22 },
