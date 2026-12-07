@@ -1,11 +1,11 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Button, palette } from '@/components/verda-auth';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
-import { formatTemp, HEATER, irrigationId, LIGHTS, VENTS, useGreenhouse, type Device } from '@/data';
+import { formatTemp, HEATER, irrigationId, LIGHTS, VENTS, useGreenhouse, wateringWaits, type Device } from '@/data';
 
 const modes = ['Manual', 'Auto'] as const;
 const icons = {
@@ -16,7 +16,12 @@ const icons = {
 };
 
 export default function ControlScreen() {
-  const { mode, setMode, devices, settings, online, setDevice, status } = useGreenhouse();
+  const { mode, setMode, devices, settings, online, setDevice, status, zones } = useGreenhouse();
+  const [, setClock] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setClock((value) => value + 1), 15_000);
+    return () => clearInterval(timer);
+  }, []);
   const auto = mode === 'auto';
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -85,6 +90,7 @@ export default function ControlScreen() {
           ))}
         </View>
         <Text style={ui.heading}>Running now</Text>
+        {wateringWaits(zones, devices, settings).map((note) => <Text key={note} style={ui.note}>{note}</Text>)}
       </>}
       <View style={ui.card}>
         {status === 'loading' && <ActivityIndicator style={styles.loading} color={palette.green} />}

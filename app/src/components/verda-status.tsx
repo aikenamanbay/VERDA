@@ -24,6 +24,7 @@ export function AuthGate() {
 
 export function StatusBanners() {
   const { online, lastSync, status, banner, dismissBanner } = useGreenhouse();
+  // Shown above the tab bar so it never covers a screen's back button or title.
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   if (publicRoutes.includes(pathname) || status === 'signedOut') return null;
@@ -33,7 +34,7 @@ export function StatusBanners() {
   if (!showOffline && !showAlert) return null;
 
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + 4 }]}>
+    <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(20, insets.bottom - 14) + 80 }]}>
       {showOffline && (
         <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.banner, styles.offline]}>
           <Text style={styles.icon}>⚠︎</Text>

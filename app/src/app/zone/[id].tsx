@@ -16,7 +16,8 @@ export default function ZoneScreen() {
   const { zones, devices, alerts, settings, mode, online, setDevice } = useGreenhouse();
   const bed = zones.find((item) => item.id === id);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  // A confirmation is shown only while the device is still in the state it confirms.
+  const [result, setMessage] = useState<{ text: string; device?: 'water' | 'vents'; value?: boolean } | null>(null);
   const [, setNow] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setNow((value) => value + 1), 1000);
@@ -46,14 +47,15 @@ export default function ZoneScreen() {
     setPending({ device, value });
     try {
       const seconds = await setDevice(deviceId, value);
-      setMessage(`${device === 'water' ? 'Watering' : 'Roof vents'} ${value ? (device === 'water' ? 'on' : 'open') : (device === 'water' ? 'off' : 'closed')} ✓ Confirmed in ${seconds} s`);
+      setMessage({ device, value, text: `${device === 'water' ? 'Watering' : 'Roof vents'} ${value ? (device === 'water' ? 'on' : 'open') : (device === 'water' ? 'off' : 'closed')} ✓ Confirmed in ${seconds} s` });
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : 'The command failed.');
+      setMessage({ text: cause instanceof Error ? cause.message : 'The command failed.' });
     } finally {
       setPending(null);
     }
   }
 
+  const message = result && (!result.device || (result.device === 'water' ? watering : cooling) === result.value) ? result.text : null;
   const status = pending
     ? (pending.device === 'water' ? (pending.value ? 'Starting' : 'Stopping') : (pending.value ? 'Opening' : 'Closing'))
     : zoneAlerts.length === 0 ? (watering ? 'Watering' : 'All good')

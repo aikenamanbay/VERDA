@@ -212,6 +212,26 @@ export const HEATER = 'frost-heater';
  * Decides which devices the rules should switch right now. Runs in the app while it is open
  * (see GreenhouseProvider). Returns commands only for devices whose state must change.
  */
+/** Why a dry bed in the watering rule is not being watered right now (shown on Control in Auto). */
+export function wateringWaits(zones: Zone[], devices: Record<string, Device>, settings: Settings, now = new Date()): string[] {
+  const rule = settings.rules;
+  const quiet = parseWindow(settings.schedule.noWatering);
+  const notes: string[] = [];
+  for (const zone of zones) {
+    const device = devices[irrigationId(zone.id)];
+    if (!device || device.isOn || !rule.zoneIds.includes(zone.id) || zone.soilMoisture >= rule.soilMoistureBelow) continue;
+    if (quiet && inWindow(settings.schedule.noWatering, now)) {
+      const end = `${String(Math.floor(quiet.end / 60)).padStart(2, '0')}:${String(quiet.end % 60).padStart(2, '0')}`;
+      notes.push(`Zone ${zone.id} is dry (${zone.soilMoisture}%). No-watering hours: it will be watered at ${end}.`);
+      continue;
+    }
+    const next = device.lastRunAt ? device.lastRunAt.getTime() + (rule.waterMinutes + rule.waitMinutes) * 60_000 : 0;
+    if (next > now.getTime())
+      notes.push(`Zone ${zone.id} is dry (${zone.soilMoisture}%). Waiting after the last run, next at ${new Date(next).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`);
+  }
+  return notes;
+}
+
 export function automationCommands(zones: Zone[], devices: Record<string, Device>, settings: Settings, now: Date): DeviceCommand[] {
   const commands: DeviceCommand[] = [];
   const rule = settings.rules;

@@ -77,7 +77,9 @@ export function nextReadings(zoneId, current, hour, devices = {}, { scale = 1, d
 
   if (devices.watering) soil += 12 * scale + 0.5; // watering raises soil moisture
   if (devices.vents) { // open roof vents: air cools toward outside and dries a bit
-    airTemp -= Math.max(0.8, (airTemp - 12) * 0.25) * scale + (scale < 1 ? 0.4 : 0);
+    // never below the outside air (~18° on a spring day), so cool beds do not get colder
+    const drop = Math.max(0.8, (airTemp - 12) * 0.25) * scale + (scale < 1 ? 0.4 : 0);
+    if (airTemp > 18) airTemp = Math.max(18, airTemp - drop);
     airHumidity -= 2 * scale;
   }
   if (devices.heater) airTemp += 2 * scale + (scale < 1 ? 0.2 : 0);
