@@ -14,3 +14,8 @@ brief/*
 *-firebase-adminsdk-*.json
 serviceAccount*.json
 service-account*.json
+
+# demo snapshot of test data (local only)
+tools/sensor-simulator/demo-backup.json
+# local notes with test passwords
+*.local.md

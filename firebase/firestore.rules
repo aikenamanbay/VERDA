@@ -1,35 +1,73 @@
-// Reference read rules for VERDA (Week 3). The live rules are edited in
-// Firebase Console → Firestore Database → Rules. Compare them with this file.
-// Only the owner (ownerId == signed-in UID) can read their greenhouse and its
-// sub-collections. Nothing is public. The app does not write yet, so writes are closed
-// (Firebase Console and the Admin SDK ignore these rules, so test data can still be edited there).
+// VERDA Firestore rules (Weeks 4–6). Publish them in
+// Firebase Console → Firestore Database → Rules (paste this file, then Publish).
+// Only the owner (greenhouses/{id}.ownerId == signed-in UID) can read their greenhouse.
+// The app may write only: the mode, device on/off state, the activity log, settings
+// (with range checks, so a threshold of −50% is rejected here too) and the Cold Night checklist.
+// Readings, history and the forecast are written only by the simulator (Admin SDK),
+// which ignores these rules.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
     function isOwner(greenhouseId) {
-      return request.auth != null
+      return signedIn()
         && get(/databases/$(database)/documents/greenhouses/$(greenhouseId)).data.ownerId == request.auth.uid;
+    }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function percent(value) { return value is number && value >= 0 && value <= 100; }
+    function limitsOk(p) {
+      return p.airTempMin is number && p.airTempMax is number && p.airTempMin <= p.airTempMax
+        && p.airTempMin >= -30 && p.airTempMax <= 60
+        && percent(p.humidityMin) && percent(p.humidityMax) && p.humidityMin <= p.humidityMax
+        && percent(p.soilMoistureMin) && percent(p.soilMoistureMax) && p.soilMoistureMin <= p.soilMoistureMax;
+    }
+    function settingsOk(s) {
+      return s.units in ['Celsius', 'Fahrenheit']
+        && s.rules.soilMoistureBelow is int && percent(s.rules.soilMoistureBelow)
+        && s.rules.waterMinutes is int && s.rules.waterMinutes >= 1 && s.rules.waterMinutes <= 60
+        && s.rules.waitMinutes is int && s.rules.waitMinutes >= 1 && s.rules.waitMinutes <= 1440
+        && s.rules.zoneIds is list && s.rules.zoneIds.size() > 0
+        && s.schedule.growLights is string && s.schedule.noWatering is string
+        && limitsOk(s.cropProfiles.Tomato) && limitsOk(s.cropProfiles.Cucumber) && limitsOk(s.cropProfiles.Lettuce)
+        && limitsOk(s.cropProfiles.Potato) && limitsOk(s.cropProfiles.Pepper) && limitsOk(s.cropProfiles.Carrot);
     }
 
     match /greenhouses/{greenhouseId} {
-      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
-      allow write: if false;
+      // list queries (where ownerId == my uid) and single reads
+      allow read: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow update: if signedIn() && resource.data.ownerId == request.auth.uid
+        && changedOnly(['mode']) && request.resource.data.mode in ['manual', 'auto'];
 
       match /zones/{zoneId} {
         allow read: if isOwner(greenhouseId);
-        allow write: if false;
-      }
-      match /devices/{deviceId} {
-        allow read: if isOwner(greenhouseId);
-        allow write: if false;
-      }
-      match /settings/{settingsId} {
-        allow read: if isOwner(greenhouseId);
-        allow write: if false;
       }
       match /history/{entryId} {
         allow read: if isOwner(greenhouseId);
-        allow write: if false;
+      }
+      match /forecast/{docId} {
+        allow read: if isOwner(greenhouseId);
+      }
+      match /devices/{deviceId} {
+        allow read: if isOwner(greenhouseId);
+        allow update: if isOwner(greenhouseId)
+          && changedOnly(['isOn', 'source', 'updatedAt', 'updatedBy', 'runUntil', 'lastRunAt'])
+          && request.resource.data.isOn is bool
+          && request.resource.data.source in ['manual', 'auto']
+          && request.resource.data.updatedBy == request.auth.uid;
+      }
+      match /activity/{eventId} {
+        allow read: if isOwner(greenhouseId);
+        allow create: if isOwner(greenhouseId) && request.resource.data.actorId == request.auth.uid
+          && request.resource.data.isOn is bool && request.resource.data.deviceId is string;
+      }
+      match /settings/{settingsId} {
+        allow read: if isOwner(greenhouseId);
+        allow write: if isOwner(greenhouseId) && settingsId == 'main' && settingsOk(request.resource.data);
+      }
+      match /checklist/{night} {
+        allow read: if isOwner(greenhouseId);
+        allow write: if isOwner(greenhouseId) && request.resource.data.seedlingsCovered is bool
+          && request.resource.data.forecastDate == night;
       }
     }
     // Everything else is closed by default.
