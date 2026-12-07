@@ -38,7 +38,7 @@ export default function AlertsScreen() {
   const earlier: Row[] = activity.map((event) => ({
     key: event.id,
     title: `${deviceName(event.deviceId)} ${event.isOn ? (event.deviceId === 'roof-vents' ? 'opened' : 'on') : (event.deviceId === 'roof-vents' ? 'closed' : 'off')}${event.source === 'auto' ? ' by rule' : ''}`,
-    detail: event.reason, time: event.ts ? ago(event.ts) : 'Sending…', icon: event.isOn ? icons.wind : icons.check,
+    detail: event.reason, time: event.ts ? ago(event.ts) : 'Sending…', icon: !event.isOn ? icons.check : event.deviceId.startsWith('irrigation-') ? icons.dry : event.deviceId === 'frost-heater' ? icons.heat : icons.wind,
   }));
   const groups = [
     { title: 'Now', showChevron: true, alerts: now, empty: status === 'ready' ? 'All readings are inside your limits.' : 'Loading…' },
