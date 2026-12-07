@@ -30,9 +30,9 @@ Team responsibilities are listed above. Application development starts in Week 3
 | 1 | Idea and team ([project charter PDF](docs/VERDA-Week1-Project-Charter.pdf)) | Complete |
 | 2 | Design ([documentation](docs/week2-review/README.md), [PDF](docs/week2-review/VERDA-Week2-Design-Supplement.pdf), [app diagram](design/week2-review/architecture.svg)) | Prototype and documents available |
 | 3 | App skeleton and test data | Complete: all screens in `app/`, login with Firebase Auth, Home reads Firestore |
-| 4 | Login, dashboard and device control (M1–M3) | Planned |
-| 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Planned |
-| 6 | Signature feature and final defense | Planned |
+| 4 | Login, dashboard and device control (M1–M3) | Complete: logout, clear sign-in errors, owner-only data, live Home/Map/Zone, device commands saved in Firestore |
+| 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Complete: Auto watering rule, alerts with zone and reason, Day/Week history, validated settings, offline banner and recovery |
+| 6 | Signature feature and final defense | Cold Night checklist, Android APK build, [presentation](docs/week6/VERDA-Final-Defense.pptx), [demo video script](docs/week6/video-script.md) |
 
 ## Current Figma prototype
 
@@ -49,7 +49,7 @@ The Week 2 documentation lists the remaining prototype fixes before the defense.
 
 ## Tech stack
 
-**React Native (Expo, TypeScript) + Firebase (Auth, Cloud Firestore).** We plan to preview the app on iPhones with Expo Go and build the Android APK with EAS. See the [stack rationale](docs/week2-review/README.md#stack).
+**React Native (Expo, TypeScript) + Firebase (Auth, Cloud Firestore).** We preview the app on iPhones with Expo Go and build the Android APK locally with Gradle (see [Build the Android APK](#build-the-android-apk)). See the [stack rationale](docs/week2-review/README.md#stack).
 
 ## Repository layout
 
@@ -58,11 +58,13 @@ The Week 2 documentation lists the remaining prototype fixes before the defense.
 - [design/week2-review/](design/week2-review/) contains the current architecture diagram.
 - [app/](app/) is the Expo app. Screens live in `app/src/app/`, shared UI in `app/src/components/`.
 - [app/src/data/](app/src/data/) is the data layer: Firebase setup (`firebase.ts`), sign-in (`auth.ts`), Firestore reads (`greenhouse.ts`) and the Home hook (`use-home-summary.ts`). Screens import from `@/data` only.
-- [firebase/firestore.rules](firebase/firestore.rules) is the reference copy of the Firestore read rules.
+- [firebase/firestore.rules](firebase/firestore.rules) is the copy of the published Firestore security rules.
+- [tools/sensor-simulator/](tools/sensor-simulator/) holds the sensor simulator (`simulate.mjs`), the test-data seed (`seed.mjs`) and the demo helper (`demo.mjs`).
+- [docs/week6/](docs/week6/) holds the final presentation, the demo video script and app screenshots.
 
-## Run the app (Week 3)
+## Run the app
 
-You need Node.js 20+ and either the Expo Go app on a phone, an Android emulator or the iOS Simulator.
+You need Node.js 22+ and the Expo Go app on a phone, an Android emulator or the iOS Simulator.
 
 ```bash
 cd app
@@ -71,8 +73,67 @@ cp .env.example .env.local   # then fill in the Firebase web config
 npx expo start
 ```
 
-Press `a` for the Android emulator, `i` for the iOS Simulator, or scan the QR code with Expo Go. Log in with the test account (ask the team; the password is never stored in the repository). Home shows the average of the six beds from `greenhouses/verda-demo/zones/A…F`; pull down or tap **Refresh** to load fresh values.
+Press `a` for the Android emulator, `i` for the iOS Simulator, or scan the QR code with Expo Go. Log in with the greenhouse owner account (ask the team; passwords are never stored in the repository).
 
-Data model: `greenhouses/verda-demo` (`ownerId` = owner UID) → `zones/A…F` with `name, crop, plantCount, airTemp, airHumidity, soilMoisture, light` (klx) and `updatedAt` (Timestamp). Only the owner can read; nothing is public.
+Checks before a commit:
+
+```bash
+cd app
+npm run typecheck && npm run lint && npm test
+```
+
+### Firebase setup
+
+- **Web config:** `app/.env.local` (ignored by Git) holds the `EXPO_PUBLIC_FIREBASE_*` values from Firebase Console → Project settings → Your apps → Web app. They are public client settings; access is protected by the security rules, not by hiding them.
+- **Security rules:** paste [firebase/firestore.rules](firebase/firestore.rules) into Firebase Console → Firestore Database → Rules and press **Publish**. Only the greenhouse owner (`greenhouses/{id}.ownerId`) can read or change it. The app may write only the mode, device state, the activity log, settings (with range checks) and the Cold Night checklist.
+- **Service-account key:** needed only by the tools in `tools/sensor-simulator/`. Keep it in a local file outside Git (`*-firebase-adminsdk-*.json` is ignored) and, for GitHub Actions, in the repository secret `FIREBASE_SERVICE_ACCOUNT`. Never commit it.
+
+Data model: `greenhouses/verda-demo` (`ownerId`, `mode`, `simulatorPaused`) → `zones/A…F` (readings and `updatedAt`), `devices/*` (`isOn`, `source`, `runUntil`), `settings/main` (crop limits, watering rule, schedule, units), `history/*` (hourly readings), `activity/*` (device log), `forecast/tonight` and `checklist/{date}` (Cold Night).
+
+### Sensor simulator and test data
+
+Until real sensors exist, the **Sensor simulator** workflow (`.github/workflows/sensor-simulator.yml`) runs every 30 minutes. It moves the readings with the time of day, applies the devices the app switches on (watering raises soil moisture, vents cool the air), runs the Auto rules while the app is closed and writes `history`.
+
+```bash
+cd tools/sensor-simulator
+npm ci
+export FIREBASE_SERVICE_ACCOUNT_FILE=../../<service-account-key>.json
+node seed.mjs                      # devices, settings, test frost forecast, 7 days of history (safe to repeat)
+node simulate.mjs --watch          # local demo: one simulator step every 15 s
+node demo.mjs save                 # remember the current state before a test
+node demo.mjs set A airTemp 45     # overheat Zone A (same as editing the field in Firebase Console)
+node demo.mjs set B soilMoisture 20
+node demo.mjs pause | resume       # stop/restart the simulator's own drift so test values stay put
+node demo.mjs restore              # put back readings, devices, settings and mode; untick test checklists
+```
+
+The app also has a development-only switch, **Profile → Test: no connection**, which disconnects Firestore to test the offline banner and the refused commands. It is not shown in the APK.
+
+## Build the Android APK
+
+The APK is built locally (no EAS account needed). You need JDK 17 and the Android SDK (`ANDROID_HOME`).
+
+```bash
+cd app
+npx expo prebuild --platform android      # creates app/android (ignored by Git)
+cd android
+./gradlew assembleRelease
+```
+
+The file appears at `app/android/app/build/outputs/apk/release/app-release.apk`. It is signed with the debug key, which is enough to install it on a phone for the demo (allow installing from unknown sources). The Firebase web config from `app/.env.local` is built into the APK, so make that file before building. The APK is not committed to Git; share it through the team drive or a GitHub release.
+
+## Demo (final defense)
+
+1. **Before:** `node demo.mjs save`, then start `node simulate.mjs --watch`. Log in as the owner.
+2. **Live data (M1–M2):** Home shows the update time, Live/Offline and the beds that need attention; Map and Zone show the same numbers.
+3. **Overheat (M3, M5):** `node demo.mjs set A airTemp 45` → banner “Zone A is overheating” → open Zone A → turn on Roof vents → “Confirmed” → the temperature falls on the next simulator steps.
+4. **Auto watering (M4):** Control → Auto. `node demo.mjs set B soilMoisture 20` → Watering, Zone B turns on “by rule” for 2 minutes, soil rises, then it waits 30 minutes before another run. During no-watering hours the screen explains why it waits.
+5. **History (M6):** History → Week → Zone B: “Too dry … at the lowest”, with soil, temperature and humidity charts.
+6. **Settings (M7):** enter −50 for the watering threshold → the change is refused and nothing is saved.
+7. **Offline (M8):** turn on airplane mode on the phone (or the development switch) → banner, controls refused; turn it off → fresh data returns.
+8. **Cold Night (signature):** Home → Frost tonight → vents closed → Cover the seedlings → Done → “You can leave now”. Reopen the app: the checklist is still saved for tonight.
+9. **After:** stop the simulator and run `node demo.mjs restore`.
+
+The presentation is [docs/week6/VERDA-Final-Defense.pptx](docs/week6/VERDA-Final-Defense.pptx) and the frame-by-frame video plan is [docs/week6/video-script.md](docs/week6/video-script.md).
 
 Never commit `.env.local`, passwords or service-account keys; they are in `.gitignore`.
