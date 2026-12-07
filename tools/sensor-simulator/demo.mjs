@@ -6,7 +6,7 @@
 //   node demo.mjs pause | resume          # stop / restart the simulator's own drift (device effects still apply)
 //   node demo.mjs set B soilMoisture 20   # same as editing the field in Firebase Console
 //   node demo.mjs set A airTemp 45
-//   node demo.mjs restore                 # put back what `save` remembered, turn devices off as they were
+//   node demo.mjs restore                 # put back what `save` remembered, devices as they were, untick new checklists
 //
 // The same changes can be made by hand in Firebase Console → Firestore Database.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -71,6 +71,9 @@ switch (command) {
     for (const [id, z] of Object.entries(s.zones)) batch.update(gh.collection('zones').doc(id), { ...z, updatedAt: FieldValue.serverTimestamp() });
     for (const [id, on] of Object.entries(s.devices)) batch.update(gh.collection('devices').doc(id), { isOn: on, source: 'manual', runUntil: null });
     if (s.settings) batch.set(gh.collection('settings').doc('main'), s.settings);
+    // Cold Night checklists ticked during the test are unticked, so the demo can show the flow again.
+    for (const d of (await gh.collection('checklist').get()).docs)
+      if (!s.checklists.includes(d.id)) batch.update(d.ref, { seedlingsCovered: false, coveredAt: null });
     await batch.commit();
     console.log('Restored readings, devices, settings and mode from demo-backup.json.');
     break;
