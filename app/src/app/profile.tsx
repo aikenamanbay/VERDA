@@ -13,7 +13,7 @@ const links = [
 ] as const;
 
 export default function ProfileScreen() {
-  const { user, settings, saveSettings, greenhouseName, zones, online } = useGreenhouse();
+  const { user, settings, saveSettings, greenhouseName, zones, online, testOffline, setTestOffline } = useGreenhouse();
   const [problem, setProblem] = useState<string | null>(null);
   const name = user?.displayName || (user?.email ? user.email.split('@')[0].replace(/^./, (c) => c.toUpperCase()) : 'Signed out');
 
@@ -47,6 +47,15 @@ export default function ProfileScreen() {
             trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
         </View>
       </View>
+      {__DEV__ && (
+        <View style={ui.card}>
+          <View style={ui.row}>
+            <View style={ui.copy}><Text style={ui.title}>Test: no connection</Text><Text style={ui.note}>Development build only. Cuts the app off Firebase as if the internet were down.</Text></View>
+            <Switch accessibilityLabel="Test: no connection" value={testOffline} onValueChange={setTestOffline}
+              trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
+          </View>
+        </View>
+      )}
       {problem && <Text accessibilityRole="alert" style={styles.logoutText}>{problem}</Text>}
       <Pressable accessibilityRole="button" onPress={logOut} style={styles.logout}>
         <Text style={styles.logoutText}>Log out</Text>

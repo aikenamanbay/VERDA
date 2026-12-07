@@ -78,6 +78,8 @@ export default function ControlScreen() {
   return (
     <VerdaSheet title="Control" subtitle={auto ? 'VERDA runs the rules for you' : 'You decide when devices run'} tabs>
       <Segments items={modes} value={auto ? 'Auto' : 'Manual'} onChange={changeMode} />
+      {message && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[ui.title, message.error && styles.error]}>{message.text}</Text>}
+      {!online && <Text accessibilityRole="alert" style={[ui.note, styles.error]}>Offline. Commands are paused until the connection is back.</Text>}
       {auto && <>
         <Text style={ui.heading}>Rules</Text>
         <View style={ui.card}>
@@ -104,8 +106,6 @@ export default function ControlScreen() {
           </View>
         ))}
       </View>
-      {message && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[ui.title, message.error && styles.error]}>{message.text}</Text>}
-      {!online && <Text accessibilityRole="alert" style={[ui.note, styles.error]}>Offline. Commands are paused until the connection is back.</Text>}
       {!auto && <>
         <Text style={ui.note}>Other beds: open the zone on the Map to water it.</Text>
         <View style={styles.tip}>

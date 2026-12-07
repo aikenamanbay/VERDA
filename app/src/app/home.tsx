@@ -72,7 +72,7 @@ export default function HomeScreen() {
             <View style={styles.status}>
               <Text accessibilityRole="header" style={authText.title}>{title}</Text>
               <View style={styles.statusDetails}>
-                <Image source={require('../../assets/verda/home/imgEllipse.svg')} style={styles.dot} />
+                <Image source={require('../../assets/verda/home/imgEllipse.svg')} style={styles.dot} tintColor={online ? undefined : '#9AA59F'} />
                 <Text style={styles.lightCaption}>{lastUpdateLabel}</Text>
                 <Text style={[styles.caption, styles.mode]}>{mode === 'auto' ? 'Auto' : 'Manual'}</Text>
                 {status === 'loading'

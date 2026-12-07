@@ -6,6 +6,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { FirebaseError } from 'firebase/app';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
+  disableNetwork, enableNetwork,
   collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
   type DocumentData,
 } from 'firebase/firestore';
@@ -51,6 +52,9 @@ type GreenhouseState = {
   setMode: (mode: Mode) => Promise<number>;
   saveSettings: (settings: Settings) => Promise<void>;
   setSeedlingsCovered: (covered: boolean) => Promise<number>;
+  /** Development only: cut Firestore off the network to test the offline state without turning off Wi-Fi. */
+  testOffline: boolean;
+  setTestOffline: (offline: boolean) => void;
 };
 
 const Context = createContext<GreenhouseState | null>(null);
@@ -116,6 +120,11 @@ export function GreenhouseProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(firebaseConfigError !== null);
   const [netOnline, setNetOnline] = useState(true);
+  const [testOffline, setTestOfflineState] = useState(false);
+  const setTestOffline = useCallback((offline: boolean) => {
+    setTestOfflineState(offline);
+    if (!firebaseConfigError) (offline ? disableNetwork : enableNetwork)(firebase().db).catch(() => undefined);
+  }, []);
 
   // 1. Who is logged in.
   useEffect(() => {
@@ -133,13 +142,16 @@ export function GreenhouseProvider({ children }: { children: ReactNode }) {
 
   // Everything below is created again for each account (key), so one user never sees another's data.
   return (
-    <UserGreenhouse key={user?.uid ?? 'signed-out'} user={user} authReady={authReady} netOnline={netOnline}>
+    <UserGreenhouse key={user?.uid ?? 'signed-out'} user={user} authReady={authReady} netOnline={netOnline && !testOffline}
+      testOffline={testOffline} setTestOffline={setTestOffline}>
       {children}
     </UserGreenhouse>
   );
 }
 
-function UserGreenhouse({ user, authReady, netOnline, children }: { user: User | null; authReady: boolean; netOnline: boolean; children: ReactNode }) {
+function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOffline, children }: {
+  user: User | null; authReady: boolean; netOnline: boolean; testOffline: boolean; setTestOffline: (offline: boolean) => void; children: ReactNode;
+}) {
   const [greenhouseId, setGreenhouseId] = useState<string | null>(null);
   const [greenhouseName, setGreenhouseName] = useState('Verda Greenhouse');
   const [mode, setModeState] = useState<Mode>('manual');
@@ -333,7 +345,7 @@ function UserGreenhouse({ user, authReady, netOnline, children }: { user: User |
   const value: GreenhouseState = {
     status, error, user, greenhouseId, greenhouseName, mode, zones, devices, settings, forecast, checklist, activity,
     alerts, online, lastSync, updatedAt, banner, dismissBanner,
-    setDevice, setMode, saveSettings, setSeedlingsCovered,
+    setDevice, setMode, saveSettings, setSeedlingsCovered, testOffline, setTestOffline,
   };
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
