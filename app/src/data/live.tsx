@@ -154,7 +154,8 @@ function UserGreenhouse({ user, authReady, netOnline, children }: { user: User |
   const [activity, setActivity] = useState<Activity[]>([]);
   const [serverOnline, setServerOnline] = useState(true);
   const [lastSync, setLastSync] = useState<Date | null>(null);
-  const [banner, setBanner] = useState<Alert | null>(null);
+  const [bannerId, setBannerId] = useState<string | null>(null);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [tick, setTick] = useState(0);
 
   // 3. Find the greenhouse this user owns. Rules only return greenhouses whose ownerId is the user.
@@ -194,7 +195,7 @@ function UserGreenhouse({ user, authReady, netOnline, children }: { user: User |
       onSnapshot(collection(db, ...base, 'devices'), (snapshot) => {
         setDevices(Object.fromEntries(snapshot.docs.map((d) => [d.id, parseDevice(d.id, d.data())])));
       }, fail),
-      onSnapshot(doc(db, ...base, 'settings', 'main'), (snapshot) => setSettings(parseSettings(snapshot.data())), fail),
+      onSnapshot(doc(db, ...base, 'settings', 'main'), (snapshot) => { setSettings(parseSettings(snapshot.data())); setSettingsLoaded(true); }, fail),
       onSnapshot(doc(db, ...base, 'forecast', 'tonight'), (snapshot) => {
         const data = snapshot.data();
         setForecast(data && typeof data.outdoorLow === 'number' ? {
@@ -234,7 +235,7 @@ function UserGreenhouse({ user, authReady, netOnline, children }: { user: User |
   const online = netOnline && serverOnline;
   const status: Status = !authReady ? 'loading' : !user ? 'signedOut'
     : lookup === 'none' ? 'noGreenhouse' : lookup === 'error' ? 'error'
-    : zonesLoaded ? 'ready' : 'loading';
+    : zonesLoaded && settingsLoaded ? 'ready' : 'loading';
 
   const alerts = useMemo(() => allAlerts(zones, settings, devices[VENTS]), [zones, settings, devices]);
   const updatedAt = useMemo(() => {
@@ -242,22 +243,21 @@ function UserGreenhouse({ user, authReady, netOnline, children }: { user: User |
     return times.length ? new Date(Math.max(...times)) : null;
   }, [zones]);
 
-  // In-app notification (M5): show a banner when a new alert appears, on any screen.
+  // In-app notification (M5): when a reading leaves its range while the app is open, a banner
+  // appears on every screen. It keeps the alert id only, so its text always matches current limits.
   const seenAlerts = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (status !== 'ready') { seenAlerts.current = null; return; }
+    if (status !== 'ready' || !settingsLoaded) return;
     const ids = new Set(alerts.map((alert) => alert.id));
+    // Alerts present when the app opens are listed on Home and in Alerts; only new ones pop up.
     if (seenAlerts.current) {
       const fresh = alerts.find((alert) => !seenAlerts.current!.has(alert.id));
-      if (fresh && settings.pushAlerts) setBanner(fresh);
-    } else {
-      const first = alerts.find((alert) => alert.severity === 'danger');
-      if (first && settings.pushAlerts) setBanner(first);
+      if (fresh && settings.pushAlerts) setBannerId(fresh.id);
     }
     seenAlerts.current = ids;
-    setBanner((current) => (current && !ids.has(current.id) ? null : current));
-  }, [alerts, status, settings.pushAlerts]);
-  const dismissBanner = useCallback(() => setBanner(null), []);
+  }, [alerts, status, settingsLoaded, settings.pushAlerts]);
+  const banner = alerts.find((alert) => alert.id === bannerId) ?? null;
+  const dismissBanner = useCallback(() => setBannerId(null), []);
 
   /** Runs a write and resolves with how many seconds the server took to confirm it. */
   const write = useCallback(async (run: (uid: string, ghId: string) => Promise<void>): Promise<number> => {

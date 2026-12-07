@@ -28,7 +28,8 @@ export function StatusBanners() {
   const pathname = usePathname();
   if (publicRoutes.includes(pathname) || status === 'signedOut') return null;
   const showOffline = !online;
-  const showAlert = !!banner && !(pathname === `/zone/${banner.zoneId}`);
+  // Home and Alerts already list every alert, so the banner is shown on the other screens.
+  const showAlert = !!banner && !['/home', '/alerts', `/zone/${banner.zoneId}`].includes(pathname);
   if (!showOffline && !showAlert) return null;
 
   return (
@@ -45,20 +46,21 @@ export function StatusBanners() {
         </View>
       )}
       {showAlert && banner && (
-        <Pressable accessibilityRole="alert" accessibilityHint="Opens the zone"
-          onPress={() => { dismissBanner(); router.push({ pathname: '/zone/[id]', params: { id: banner.zoneId } }); }}
-          style={[styles.banner, banner.severity === 'danger' ? styles.danger : styles.warning]}>
-          <Image source={banner.kind === 'dry' || banner.kind === 'wet' ? require('../../assets/verda/alerts/dry.png')
-            : banner.kind === 'cold' ? require('../../assets/verda/alerts/frost.png') : require('../../assets/verda/alerts/heat.png')}
-            style={styles.image} />
-          <View style={styles.copy}>
-            <Text style={[styles.title, { color: banner.severity === 'danger' ? '#B3261E' : '#7A4B00' }]}>{banner.title}</Text>
-            <Text style={[styles.note, { color: banner.severity === 'danger' ? '#B3261E' : '#7A4B00' }]}>{banner.detail} Tap to open.</Text>
-          </View>
+        <View accessibilityRole="alert" style={[styles.banner, banner.severity === 'danger' ? styles.danger : styles.warning]}>
+          <Pressable accessibilityRole="button" accessibilityHint="Opens the zone" style={styles.openArea}
+            onPress={() => { dismissBanner(); router.push({ pathname: '/zone/[id]', params: { id: banner.zoneId } }); }}>
+            <Image source={banner.kind === 'dry' || banner.kind === 'wet' ? require('../../assets/verda/alerts/dry.png')
+              : banner.kind === 'cold' ? require('../../assets/verda/alerts/frost.png') : require('../../assets/verda/alerts/heat.png')}
+              style={styles.image} />
+            <View style={styles.copy}>
+              <Text style={[styles.title, { color: banner.severity === 'danger' ? '#B3261E' : '#7A4B00' }]}>{banner.title}</Text>
+              <Text style={[styles.note, { color: banner.severity === 'danger' ? '#B3261E' : '#7A4B00' }]}>{banner.detail} Tap to open.</Text>
+            </View>
+          </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Dismiss alert" hitSlop={12} onPress={dismissBanner}>
             <Text style={styles.close}>✕</Text>
           </Pressable>
-        </Pressable>
+        </View>
       )}
     </View>
   );
@@ -73,6 +75,7 @@ const styles = StyleSheet.create({
   warning: { backgroundColor: '#FFF1D2' },
   icon: { fontSize: 20, color: palette.lime },
   image: { width: 32, height: 32 },
+  openArea: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   copy: { flex: 1, gap: 1 },
   title: { fontFamily: 'Onest', fontSize: 15, lineHeight: 20 },
   note: { fontFamily: 'Onest', fontSize: 13, lineHeight: 18 },
