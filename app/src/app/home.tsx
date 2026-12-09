@@ -35,6 +35,7 @@ export default function HomeScreen() {
     : !online ? 'Offline'
     : bedsWithIssues === 0 ? 'Everything is fine' : bedsWithIssues === 1 ? '1 bed needs you' : `${bedsWithIssues} beds need you`;
   const lastUpdateLabel = status === 'loading' ? 'Loading from Firebase…'
+    : status === 'noGreenhouse' ? 'Nothing to show'
     : !ready ? 'No live data'
     : !online ? `Last data ${lastSync ? formatTime(lastSync) : '—'}`
     : updatedAt ? `Updated ${formatTime(updatedAt)} · ${ago(updatedAt)}` : 'Live';
@@ -63,7 +64,7 @@ export default function HomeScreen() {
             <View style={styles.header}>
               <View style={styles.heading}>
                 <Text style={styles.greenhouse}>{greenhouseName}</Text>
-                <Text style={styles.lightCaption}>{bedCount} beds · Almaty dacha</Text>
+                <Text style={styles.lightCaption}>{status === 'noGreenhouse' ? 'This account owns no greenhouse' : `${bedCount} beds · Almaty dacha`}</Text>
               </View>
               <Pressable accessibilityLabel="Alerts" accessibilityRole="button" onPress={() => router.push('/alerts')} style={styles.bell}>
                 <Image source={require('../../assets/verda/home/imgIconBell.svg')} style={styles.icon20} />
@@ -74,10 +75,10 @@ export default function HomeScreen() {
               <View style={styles.statusDetails}>
                 <Image source={require('../../assets/verda/home/imgEllipse.svg')} style={styles.dot} tintColor={online ? undefined : '#9AA59F'} />
                 <Text style={styles.lightCaption}>{lastUpdateLabel}</Text>
-                <Text style={[styles.caption, styles.mode]}>{mode === 'auto' ? 'Auto' : 'Manual'}</Text>
+                {ready && <Text style={[styles.caption, styles.mode]}>{mode === 'auto' ? 'Auto' : 'Manual'}</Text>}
                 {status === 'loading'
                   ? <ActivityIndicator size="small" color={palette.white} />
-                  : <Text style={[styles.caption, styles.refresh, styles.refreshText, !online && styles.offlinePill]}>{online ? 'Live' : 'Offline'}</Text>}
+                  : ready && <Text style={[styles.caption, styles.refresh, styles.refreshText, !online && styles.offlinePill]}>{online ? 'Live' : 'Offline'}</Text>}
               </View>
             </View>
           </View>
@@ -85,9 +86,9 @@ export default function HomeScreen() {
             {(status === 'error' || status === 'noGreenhouse') && (
               <View accessibilityRole="alert" style={[styles.issue, styles.loadError]}>
                 <View style={styles.issueCopy}>
-                  <Text style={[styles.body, styles.loadErrorText]}>Could not load live readings</Text>
+                  <Text style={[styles.body, styles.loadErrorText]}>{status === 'noGreenhouse' ? 'No access to this greenhouse' : 'Could not load live readings'}</Text>
                   <Text style={[styles.caption, styles.loadErrorText]}>
-                    {status === 'noGreenhouse' ? 'This account has no greenhouse. Log in with the owner account.' : error}
+                    {status === 'noGreenhouse' ? 'Each greenhouse is visible only to its owner. Log in with the owner account.' : error}
                   </Text>
                 </View>
               </View>

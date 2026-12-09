@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  allAlerts, automationCommands, defaultSettings, inWindow, parseSettings, validateSettings,
+  allAlerts, automationCommands, defaultSettings, inWindow, parseSettings, stampChanges, validateSettings,
 } from '../src/data/model.ts';
 
 const zone = (id, crop, values = {}) => ({
@@ -89,4 +89,18 @@ test('the Week 3 settings layout is still read', () => {
   const s = parseSettings({ units: 'Celsius', cropProfiles: { Cucumber: { airTempMax: 28 }, rules: { soilMoistureBelow: 25, zoneIds: ['B'] }, schedule: { growLights: '07:00 to 09:00' } } });
   assert.equal(s.rules.soilMoistureBelow, 25);
   assert.equal(s.schedule.growLights, '07:00 to 09:00');
+});
+
+test('a value edited by hand in the console gets a fresh update time; the simulator time is kept', () => {
+  const [noon, later] = [new Date('2026-12-10T12:00:00Z'), new Date('2026-12-10T12:05:00Z')];
+  const now = new Date('2026-12-10T15:00:00Z');
+  const before = [zone('A', 'Tomato', { updatedAt: noon })];
+  const edited = stampChanges(before, [zone('A', 'Tomato', { airTemp: 40, updatedAt: noon })], now);
+  assert.equal(edited[0].updatedAt, now);
+  // the next snapshot without changes keeps that time
+  assert.equal(stampChanges(edited, [zone('A', 'Tomato', { airTemp: 40, updatedAt: noon })], later)[0].updatedAt, now);
+  // a simulator write brings its own newer time
+  assert.equal(stampChanges(before, [zone('A', 'Tomato', { airTemp: 23, updatedAt: later })], now)[0].updatedAt, later);
+  // nothing changed: the time stays
+  assert.equal(stampChanges(before, [zone('A', 'Tomato', { updatedAt: noon })], now)[0].updatedAt, noon);
 });

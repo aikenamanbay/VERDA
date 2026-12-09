@@ -4,7 +4,7 @@
 
 ---
 
-**VERDA** helps home gardeners manage an unheated greenhouse remotely. A live **zone map** shows which bed is too hot, too dry or at risk of frost. A **dashboard** shows the overall picture. A **cold-night card** lists what still needs doing before the gardener leaves. The planned app lets the owner control watering, roof vents, grow lights and the frost heater from their phone.
+**VERDA** helps home gardeners manage an unheated greenhouse remotely. A live **zone map** shows which bed is too hot, too dry or at risk of frost. A **dashboard** shows the overall picture. A **cold-night card** lists what still needs doing before the gardener leaves. The app lets the owner control watering, roof vents, grow lights and the frost heater from their phone.
 
 Built by **Team Supernova** for the *Smart Greenhouse* course project (6 weeks, November–December 2026).
 
@@ -20,8 +20,6 @@ Aigerim, 37, grows tomato seedlings, cucumbers and lettuce in an unheated 6-bed 
 | **Arujan Tulegenova** | Product designer | Logo, design system, Figma mockups and clickable prototype; codes the shared UI kit and the M7 Settings screen |
 | **Assylai Zhumakulova** | Backend and data engineer | Firebase project, Firestore schema, security rules, test-data seed, data layer, M4 Automation, M8 Offline, cold-night logic |
 | **Assel Balgabay** | Product manager and QA | Charter, README, task board, M5 Alerts, M6 History charts, testing, demo video, final presentation |
-
-Team responsibilities are listed above. Application development starts in Week 3.
 
 ## Project status
 
@@ -57,7 +55,7 @@ The Week 2 documentation lists the remaining prototype fixes before the defense.
 - [docs/](docs/) contains the Week 1 charter and Week 2 documents.
 - [design/week2-review/](design/week2-review/) contains the current architecture diagram.
 - [app/](app/) is the Expo app. Screens live in `app/src/app/`, shared UI in `app/src/components/`.
-- [app/src/data/](app/src/data/) is the data layer: Firebase setup (`firebase.ts`), sign-in (`auth.ts`), Firestore reads (`greenhouse.ts`) and the Home hook (`use-home-summary.ts`). Screens import from `@/data` only.
+- [app/src/data/](app/src/data/) is the data layer: Firebase setup (`firebase.ts`), sign-in (`auth.ts`), live listeners and device commands (`live.tsx`), history (`history.ts`) and the rules and limits (`model.ts`). Screens import from `@/data` only.
 - [firebase/firestore.rules](firebase/firestore.rules) is the copy of the published Firestore security rules.
 - [tools/sensor-simulator/](tools/sensor-simulator/) holds the sensor simulator (`simulate.mjs`), the test-data seed (`seed.mjs`) and the demo helper (`demo.mjs`).
 - [docs/week6/](docs/week6/) holds the final presentation, the demo video script and app screenshots.

@@ -9,6 +9,8 @@ import { palette } from '@/components/verda-auth';
 import { useGreenhouse } from '@/data';
 
 const publicRoutes = ['/', '/login'];
+// What an account without a greenhouse may open: Home explains why it is empty, Profile lets it log out.
+const noGreenhouseRoutes = [...publicRoutes, '/home', '/profile'];
 const time = (date: Date | null) => (date ? date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—');
 
 /** Sends logged-out users to Login and logged-in users past the Welcome screen. */
@@ -18,6 +20,7 @@ export function AuthGate() {
   useEffect(() => {
     if (status === 'signedOut' && !publicRoutes.includes(pathname)) router.replace('/login');
     if (status !== 'signedOut' && status !== 'loading' && pathname === '/') router.replace('/home');
+    if (status === 'noGreenhouse' && !noGreenhouseRoutes.includes(pathname)) router.replace('/home');
   }, [status, pathname]);
   return null;
 }

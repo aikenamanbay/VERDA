@@ -13,7 +13,7 @@ const links = [
 ] as const;
 
 export default function ProfileScreen() {
-  const { user, settings, saveSettings, greenhouseName, zones, online, testOffline, setTestOffline } = useGreenhouse();
+  const { user, settings, saveSettings, greenhouseName, zones, online, status, testOffline, setTestOffline } = useGreenhouse();
   const [problem, setProblem] = useState<string | null>(null);
   const name = user?.displayName || (user?.email ? user.email.split('@')[0].replace(/^./, (c) => c.toUpperCase()) : 'Signed out');
 
@@ -32,7 +32,7 @@ export default function ProfileScreen() {
         <View style={ui.copy}><Text style={ui.heading}>{name}</Text><Text style={ui.note}>{user?.email ?? ''}</Text></View>
       </View>
       <View style={ui.card}>
-        {links.map((item) => item.route === '/map' ? { ...item, title: greenhouseName, note: `Unheated, ${zones.length || 6} beds, Almaty dacha` } : item).map((item, index) => (
+        {links.map((item) => item.route === '/map' ? { ...item, title: greenhouseName, note: zones.length ? `Unheated, ${zones.length} beds, Almaty dacha` : 'Nothing to show for this account' } : item).map((item, index) => (
           <Pressable key={item.title} accessibilityRole="button" onPress={() => router.push(item.route)}
             style={[ui.row, index > 0 && ui.divider]}>
             <View style={ui.badge}><Image source={item.icon} style={ui.icon} /></View>
@@ -43,7 +43,7 @@ export default function ProfileScreen() {
         <View style={[ui.row, ui.divider]}>
           <View style={ui.badge}><Image source={require('../../assets/verda/home/imgIconBell.svg')} style={ui.icon} /></View>
           <View style={ui.copy}><Text style={ui.title}>Push alerts</Text><Text style={ui.note}>In-app alerts for heat, dry soil and frost</Text></View>
-          <Switch accessibilityLabel="Push alerts" value={settings.pushAlerts} onValueChange={setPushAlerts} disabled={!online}
+          <Switch accessibilityLabel="Push alerts" value={settings.pushAlerts} onValueChange={setPushAlerts} disabled={!online || status !== 'ready'}
             trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
         </View>
       </View>

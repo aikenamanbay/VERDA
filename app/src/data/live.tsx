@@ -14,7 +14,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { firebase, firebaseConfigError } from './firebase';
 import {
-  allAlerts, automationCommands, crops, localDate, parseSettings, validateSettings, VENTS, zoneIds,
+  allAlerts, automationCommands, crops, localDate, parseSettings, stampChanges, validateSettings, VENTS, zoneIds,
   type Alert, type Crop, type Device, type Mode, type Settings, type Zone, type ZoneId,
 } from './model';
 
@@ -196,12 +196,14 @@ function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOfflin
     const { db } = firebase();
     const base = ['greenhouses', greenhouseId] as const;
     const fail = (cause: unknown) => setError(firestoreErrorMessage(cause));
+    let previousZones: Zone[] = [];
     const unsubscribers = [
       onSnapshot(collection(db, ...base, 'zones'), { includeMetadataChanges: true }, (snapshot) => {
         setServerOnline(!snapshot.metadata.fromCache);
         if (!snapshot.metadata.fromCache) setLastSync(new Date());
         const list = snapshot.docs.map((d) => parseZone(d.id, d.data())).filter((zone): zone is Zone => zone !== null);
-        setZones(list.sort((a, b) => a.id.localeCompare(b.id)));
+        previousZones = stampChanges(previousZones, list.sort((a, b) => a.id.localeCompare(b.id)));
+        setZones(previousZones);
         setZonesLoaded(true);
       }, fail),
       onSnapshot(collection(db, ...base, 'devices'), (snapshot) => {
@@ -273,7 +275,8 @@ function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOfflin
 
   /** Runs a write and resolves with how many seconds the server took to confirm it. */
   const write = useCallback(async (run: (uid: string, ghId: string) => Promise<void>): Promise<number> => {
-    if (!user || !greenhouseId) throw new Error('You are not logged in.');
+    if (!user) throw new Error('You are not logged in.');
+    if (!greenhouseId) throw new Error('This account has no greenhouse.');
     if (!netOnline) throw new Error('No internet. The command was not sent. Try again when the connection is back.');
     const started = Date.now();
     try {
@@ -343,7 +346,7 @@ function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOfflin
   }, [mode, status, online, zones, devices, settings, sendCommand, tick]);
 
   const value: GreenhouseState = {
-    status, error, user, greenhouseId, greenhouseName, mode, zones, devices, settings, forecast, checklist, activity,
+    status, error, user, greenhouseId, greenhouseName: status === 'noGreenhouse' ? 'No greenhouse' : greenhouseName, mode, zones, devices, settings, forecast, checklist, activity,
     alerts, online, lastSync, updatedAt, banner, dismissBanner,
     setDevice, setMode, saveSettings, setSeedlingsCovered, testOffline, setTestOffline,
   };

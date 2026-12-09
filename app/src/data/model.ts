@@ -282,6 +282,19 @@ export function automationCommands(zones: Zone[], devices: Record<string, Device
 export const localDate = (date = new Date()) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
+/**
+ * Gives every changed zone an honest update time. The simulator writes updatedAt itself, but a value edited
+ * by hand in the Firebase Console does not, so its update time is the moment the app received it.
+ */
+export function stampChanges(previous: Zone[], next: Zone[], now = new Date()): Zone[] {
+  const keys = ['airTemp', 'airHumidity', 'soilMoisture', 'light'] as const;
+  return next.map((zone) => {
+    const old = previous.find((item) => item.id === zone.id);
+    if (!old?.updatedAt || (zone.updatedAt && zone.updatedAt > old.updatedAt)) return zone;
+    return { ...zone, updatedAt: keys.some((key) => zone[key] !== old[key]) ? now : old.updatedAt };
+  });
+}
+
 export function ago(date: Date | null, now = new Date()): string {
   if (!date) return 'never';
   const seconds = Math.max(0, Math.round((now.getTime() - date.getTime()) / 1000));

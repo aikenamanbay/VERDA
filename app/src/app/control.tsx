@@ -52,7 +52,7 @@ export default function ControlScreen() {
     setPending(device.id);
     try {
       const seconds = await setDevice(device.id, value);
-      setMessage({ text: `${title}: ${value ? 'on' : 'off'} ✓ saved in ${seconds} s`, error: false });
+      setMessage({ text: `${title}: ${device.type === 'ventilation' ? (value ? 'open' : 'closed') : value ? 'on' : 'off'} ✓ saved in ${seconds} s`, error: false });
     } catch (cause) {
       setMessage({ text: cause instanceof Error ? cause.message : 'The command failed.', error: true });
     } finally {
@@ -78,7 +78,10 @@ export default function ControlScreen() {
   return (
     <VerdaSheet title="Control" subtitle={auto ? 'VERDA runs the rules for you' : 'You decide when devices run'} tabs>
       <Segments items={modes} value={auto ? 'Auto' : 'Manual'} onChange={changeMode} />
-      {message && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[ui.title, message.error && styles.error]}>{message.text}</Text>}
+      {/* Always one line, so the switches below do not jump when a command is sent or confirmed. */}
+      <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[ui.title, message?.error && styles.error]}>
+        {pending ? 'Sending…' : message?.text ?? (auto ? 'Switch to Manual to control devices yourself' : 'Tap a switch to control a device')}
+      </Text>
       {!online && <Text accessibilityRole="alert" style={[ui.note, styles.error]}>Offline. Commands are paused until the connection is back.</Text>}
       {auto && <>
         <Text style={ui.heading}>Rules</Text>
