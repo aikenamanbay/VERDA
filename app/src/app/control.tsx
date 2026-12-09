@@ -1,39 +1,93 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Button, palette } from '@/components/verda-auth';
-import { useVerdaDemo } from '@/components/verda-demo';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
+import { formatTemp, HEATER, irrigationId, LIGHTS, VENTS, useGreenhouse, wateringWaits, type Device } from '@/data';
 
 const modes = ['Manual', 'Auto'] as const;
+const icons = {
+  irrigation: require('../../assets/verda/home/imgIconDrop1.svg'),
+  ventilation: require('../../assets/verda/zones/wind.png'),
+  growLights: require('../../assets/verda/home/imgIconSun.svg'),
+  frostHeater: require('../../assets/verda/tabs/heater.png'),
+};
 
 export default function ControlScreen() {
-  const { mode, setMode, watering, setWatering, cooling, setCooling, lights, setLights, heater, setHeater, rule, settings } = useVerdaDemo();
-  const auto = mode === 'Auto';
-  const maxCelsius = Number(settings.profiles.Cucumber?.airMax ?? 28);
-  const ventLimit = settings.unit === 'Fahrenheit' ? Math.round((maxCelsius * 1.8 + 32) * 10) / 10 : maxCelsius;
-  const degreeUnit = settings.unit === 'Fahrenheit' ? '°F' : '°C';
-  const devices = [
-    { title: 'Watering', on: watering, set: setWatering, note: watering ? 'On' : 'Off', icon: require('../../assets/verda/home/imgIconDrop1.svg') },
-    { title: 'Roof vents', on: cooling, set: setCooling, note: cooling ? 'Open' : 'Closed', icon: require('../../assets/verda/zones/wind.png') },
-    { title: 'Grow lights', on: lights, set: setLights, note: lights ? 'On' : 'Off', icon: require('../../assets/verda/home/imgIconSun.svg') },
-    { title: 'Frost heater', on: heater, set: setHeater, note: heater ? 'Emergency backup. On' : 'Emergency backup. Off', icon: require('../../assets/verda/tabs/heater.png') },
+  const { mode, setMode, devices, settings, online, setDevice, status, zones } = useGreenhouse();
+  const [, setClock] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setClock((value) => value + 1), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  const auto = mode === 'auto';
+  const [pending, setPending] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const rule = settings.rules;
+  const cucumberMax = settings.cropProfiles.Cucumber.airTempMax;
+
+  const irrigation = Object.values(devices)
+    .filter((device) => device.type === 'irrigation' && (rule.zoneIds.some((zone) => device.id === irrigationId(zone)) || device.isOn))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const rows: { device: Device; title: string }[] = [
+    ...irrigation.map((device) => ({ device, title: `Watering, Zone ${device.zoneIds.join(', ')}` })),
+    ...[VENTS, LIGHTS, HEATER].filter((id) => devices[id]).map((id) => ({
+      device: devices[id],
+      title: id === VENTS ? 'Roof vents' : id === LIGHTS ? 'Grow lights' : 'Frost heater',
+    })),
   ];
+
+  const stateText = (device: Device) => {
+    if (pending === device.id) return 'Sending…';
+    const on = device.type === 'ventilation' ? (device.isOn ? 'Open' : 'Closed') : device.isOn ? 'On' : 'Off';
+    const until = device.isOn && device.runUntil ? ` until ${device.runUntil.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : '';
+    const by = device.source === 'auto' ? ' · by rule' : '';
+    return `${device.type === 'frostHeater' ? 'Emergency backup. ' : ''}${on}${until}${by}`;
+  };
+
+  async function toggle(device: Device, value: boolean, title: string) {
+    setMessage(null);
+    setPending(device.id);
+    try {
+      const seconds = await setDevice(device.id, value);
+      setMessage({ text: `${title}: ${device.type === 'ventilation' ? (value ? 'open' : 'closed') : value ? 'on' : 'off'} ✓ saved in ${seconds} s`, error: false });
+    } catch (cause) {
+      setMessage({ text: cause instanceof Error ? cause.message : 'The command failed.', error: true });
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function changeMode(next: (typeof modes)[number]) {
+    setMessage(null);
+    try {
+      await setMode(next === 'Auto' ? 'auto' : 'manual');
+    } catch (cause) {
+      setMessage({ text: cause instanceof Error ? cause.message : 'Could not change the mode.', error: true });
+    }
+  }
+
   const rules = [
-    { title: `Cucumber soil below ${rule.threshold}%`, note: `Water for ${rule.minutes} min · Zones ${rule.zones.join(', ')}`, route: '/watering-rule' },
-    { title: `Air above ${ventLimit}${degreeUnit}`, note: 'Open roof vents', route: '/settings' },
-    { title: settings.lights, note: 'Grow lights on', route: '/settings' },
+    { title: `Soil below ${rule.soilMoistureBelow}%`, note: `Water for ${rule.waterMinutes} min, then wait ${rule.waitMinutes} min · Zones ${rule.zoneIds.join(', ')}`, route: '/watering-rule' },
+    { title: `Air above crop limit (cucumber ${formatTemp(cucumberMax, settings.units)})`, note: 'Open roof vents, close 2° below the limit', route: '/settings' },
+    { title: settings.schedule.growLights, note: `Grow lights on · No watering ${settings.schedule.noWatering}`, route: '/settings' },
   ] as const;
 
   return (
     <VerdaSheet title="Control" subtitle={auto ? 'VERDA runs the rules for you' : 'You decide when devices run'} tabs>
-      <Segments items={modes} value={mode} onChange={setMode} />
+      <Segments items={modes} value={auto ? 'Auto' : 'Manual'} onChange={changeMode} />
+      {/* Always one line, so the switches below do not jump when a command is sent or confirmed. */}
+      <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[ui.title, message?.error && styles.error]}>
+        {pending ? 'Sending…' : message?.text ?? (auto ? 'Switch to Manual to control devices yourself' : 'Tap a switch to control a device')}
+      </Text>
+      {!online && <Text accessibilityRole="alert" style={[ui.note, styles.error]}>Offline. Commands are paused until the connection is back.</Text>}
       {auto && <>
         <Text style={ui.heading}>Rules</Text>
         <View style={ui.card}>
           {rules.map((item, index) => (
-            <Pressable key={item.title} accessibilityRole="button" onPress={() => router.push(item.route)}
+            <Pressable key={item.route + index} accessibilityRole="button" onPress={() => router.push(item.route)}
               style={[ui.row, index > 0 && ui.divider]}>
               <View style={ui.copy}><Text style={ui.title}>{item.title}</Text><Text style={ui.note}>{item.note}</Text></View>
               <Image source={require('../../assets/verda/alerts/chevron.png')} style={ui.icon} />
@@ -41,18 +95,22 @@ export default function ControlScreen() {
           ))}
         </View>
         <Text style={ui.heading}>Running now</Text>
+        {wateringWaits(zones, devices, settings).map((note) => <Text key={note} style={ui.note}>{note}</Text>)}
       </>}
       <View style={ui.card}>
-        {(auto ? devices.slice(0, 3) : devices).map((item, index) => (
-          <View key={item.title} style={[ui.row, index > 0 && ui.divider]}>
-            <View style={ui.badge}><Image source={item.icon} style={item.title === 'Roof vents' ? styles.wind : ui.icon} /></View>
-            <View style={ui.copy}><Text style={ui.title}>{item.title}</Text><Text style={ui.note}>{auto ? `Auto. ${item.note}` : item.note}</Text></View>
-            <Switch accessibilityLabel={item.title} value={item.on} onValueChange={item.set} disabled={auto}
+        {status === 'loading' && <ActivityIndicator style={styles.loading} color={palette.green} />}
+        {rows.map(({ device, title }, index) => (
+          <View key={device.id} style={[ui.row, index > 0 && ui.divider]}>
+            <View style={ui.badge}><Image source={icons[device.type]} style={device.type === 'ventilation' ? styles.wind : ui.icon} /></View>
+            <View style={ui.copy}><Text style={ui.title}>{title}</Text><Text style={ui.note}>{auto ? `Auto. ${stateText(device)}` : stateText(device)}</Text></View>
+            <Switch accessibilityLabel={title} value={device.isOn} onValueChange={(value) => toggle(device, value, title)}
+              disabled={auto || !online || pending !== null}
               trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
           </View>
         ))}
       </View>
       {!auto && <>
+        <Text style={ui.note}>Other beds: open the zone on the Map to water it.</Text>
         <View style={styles.tip}>
           <Image source={require('../../assets/verda/tabs/info.png')} style={ui.icon} />
           <View style={ui.copy}>
@@ -60,7 +118,7 @@ export default function ControlScreen() {
             <Text style={ui.note}>Switch to Auto and VERDA waters and ventilates by itself.</Text>
           </View>
         </View>
-        <Button label="Switch to Auto" onPress={() => setMode('Auto')} />
+        <Button label="Switch to Auto" onPress={() => changeMode('Auto')} />
       </>}
     </VerdaSheet>
   );
@@ -69,4 +127,6 @@ export default function ControlScreen() {
 const styles = StyleSheet.create({
   tip: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   wind: { width: 40, height: 40, borderRadius: 20 },
+  loading: { paddingVertical: 20 },
+  error: { color: palette.error },
 });

@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { palette } from '@/components/verda-auth';
-import { useVerdaDemo } from '@/components/verda-demo';
+import { signOut, useGreenhouse } from '@/data';
 import { sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
 
 const links = [
@@ -12,15 +13,26 @@ const links = [
 ] as const;
 
 export default function ProfileScreen() {
-  const { pushAlerts, setPushAlerts } = useVerdaDemo();
+  const { user, settings, saveSettings, greenhouseName, zones, online, status, testOffline, setTestOffline } = useGreenhouse();
+  const [problem, setProblem] = useState<string | null>(null);
+  const name = user?.displayName || (user?.email ? user.email.split('@')[0].replace(/^./, (c) => c.toUpperCase()) : 'Signed out');
+
+  async function setPushAlerts(value: boolean) {
+    setProblem(null);
+    try { await saveSettings({ ...settings, pushAlerts: value }); } catch (cause) { setProblem(cause instanceof Error ? cause.message : 'Could not save.'); }
+  }
+
+  async function logOut() {
+    try { await signOut(); } finally { router.dismissTo('/'); }
+  }
   return (
     <VerdaSheet title="Profile" tabs>
       <View style={styles.identity}>
         <Image source={require('../../assets/verda/tabs/avatar.webp')} style={styles.avatar} />
-        <View style={ui.copy}><Text style={ui.heading}>Aigerim</Text><Text style={ui.note}>aigerim@verda.app</Text></View>
+        <View style={ui.copy}><Text style={ui.heading}>{name}</Text><Text style={ui.note}>{user?.email ?? ''}</Text></View>
       </View>
       <View style={ui.card}>
-        {links.map((item, index) => (
+        {links.map((item) => item.route === '/map' ? { ...item, title: greenhouseName, note: zones.length ? `Unheated, ${zones.length} beds, Almaty dacha` : 'Nothing to show for this account' } : item).map((item, index) => (
           <Pressable key={item.title} accessibilityRole="button" onPress={() => router.push(item.route)}
             style={[ui.row, index > 0 && ui.divider]}>
             <View style={ui.badge}><Image source={item.icon} style={ui.icon} /></View>
@@ -30,12 +42,22 @@ export default function ProfileScreen() {
         ))}
         <View style={[ui.row, ui.divider]}>
           <View style={ui.badge}><Image source={require('../../assets/verda/home/imgIconBell.svg')} style={ui.icon} /></View>
-          <View style={ui.copy}><Text style={ui.title}>Push alerts</Text><Text style={ui.note}>Heat, dry soil and frost</Text></View>
-          <Switch accessibilityLabel="Push alerts" value={pushAlerts} onValueChange={setPushAlerts}
+          <View style={ui.copy}><Text style={ui.title}>Push alerts</Text><Text style={ui.note}>In-app alerts for heat, dry soil and frost</Text></View>
+          <Switch accessibilityLabel="Push alerts" value={settings.pushAlerts} onValueChange={setPushAlerts} disabled={!online || status !== 'ready'}
             trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
         </View>
       </View>
-      <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/')} style={styles.logout}>
+      {__DEV__ && (
+        <View style={ui.card}>
+          <View style={ui.row}>
+            <View style={ui.copy}><Text style={ui.title}>Test: no connection</Text><Text style={ui.note}>Development build only. Cuts the app off Firebase as if the internet were down.</Text></View>
+            <Switch accessibilityLabel="Test: no connection" value={testOffline} onValueChange={setTestOffline}
+              trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
+          </View>
+        </View>
+      )}
+      {problem && <Text accessibilityRole="alert" style={styles.logoutText}>{problem}</Text>}
+      <Pressable accessibilityRole="button" onPress={logOut} style={styles.logout}>
         <Text style={styles.logoutText}>Log out</Text>
       </Pressable>
     </VerdaSheet>

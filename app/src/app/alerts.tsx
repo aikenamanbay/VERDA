@@ -1,33 +1,50 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { palette, screenSpacing } from '@/components/verda-auth';
+import { ago, formatTemp, localDate, useGreenhouse } from '@/data';
 
-const groups = [
-  {
-    title: 'Now',
-    showChevron: true,
-    alerts: [
-      { title: 'Zone A is overheating', detail: '31°, limit 28°. Vents are closed.', time: '5 min ago', icon: require('../../assets/verda/alerts/heat.png'), href: { pathname: '/zone/[id]', params: { id: 'A' } } },
-      { title: 'Zone B is dry', detail: 'Soil 28%, limit 30%.', time: '12 min ago', icon: require('../../assets/verda/alerts/dry.png'), href: { pathname: '/zone/[id]', params: { id: 'B' } } },
-      { title: 'Frost tonight', detail: '−2° at 04:00. 2 things to do.', time: '30 min ago', icon: require('../../assets/verda/alerts/frost.png'), href: '/cold-night' },
-    ],
-  },
-  {
-    title: 'Earlier',
-    showChevron: false,
-    alerts: [
-      { title: 'Watering finished', detail: 'Zone E, ran for 2 min.', time: 'Yesterday, 18:10', icon: require('../../assets/verda/alerts/check.png') },
-      { title: 'Vents opened by rule', detail: 'Air reached 29°.', time: 'Yesterday, 13:05', icon: require('../../assets/verda/alerts/wind.png') },
-    ],
-  },
-] as const;
+const icons = {
+  heat: require('../../assets/verda/alerts/heat.png'),
+  cold: require('../../assets/verda/alerts/frost.png'),
+  dry: require('../../assets/verda/alerts/dry.png'),
+  wet: require('../../assets/verda/alerts/dry.png'),
+  humid: require('../../assets/verda/alerts/wind.png'),
+  airDry: require('../../assets/verda/alerts/wind.png'),
+  frost: require('../../assets/verda/alerts/frost.png'),
+  check: require('../../assets/verda/alerts/check.png'),
+  wind: require('../../assets/verda/alerts/wind.png'),
+};
+const deviceName = (id: string) => id === 'roof-vents' ? 'Roof vents' : id === 'grow-lights' ? 'Grow lights'
+  : id === 'frost-heater' ? 'Frost heater' : id.startsWith('irrigation-') ? `Watering, Zone ${id.slice(11)}` : id;
+
+type Row = { key: string; title: string; detail: string; time: string; icon: number; href?: Href };
 
 export default function AlertsScreen() {
+  const { alerts, activity, forecast, checklist, devices, settings, updatedAt, status } = useGreenhouse();
+  const now: Row[] = alerts.map((alert) => ({
+    key: alert.id, title: alert.title, detail: alert.detail, time: updatedAt ? `Reading ${ago(updatedAt)}` : '',
+    icon: icons[alert.kind], href: { pathname: '/zone/[id]', params: { id: alert.zoneId } },
+  }));
+  if (forecast && forecast.outdoorLow <= 0 && forecast.forecastDate >= localDate()) {
+    const todo = Number(devices['roof-vents']?.isOn ?? false) + Number(!checklist.seedlingsCovered);
+    now.push({ key: 'frost', title: 'Frost tonight', detail: `${formatTemp(forecast.outdoorLow, settings.units)} at ${forecast.lowAt}. ${todo === 0 ? 'You are ready.' : `${todo} ${todo === 1 ? 'thing' : 'things'} to do.`}`,
+      time: forecast.forecastDate, icon: icons.frost, href: { pathname: '/cold-night', params: { from: 'alerts' } } });
+  }
+  const earlier: Row[] = activity.map((event) => ({
+    key: event.id,
+    title: `${deviceName(event.deviceId)} ${event.isOn ? (event.deviceId === 'roof-vents' ? 'opened' : 'on') : (event.deviceId === 'roof-vents' ? 'closed' : 'off')}${event.source === 'auto' ? ' by rule' : ''}`,
+    detail: event.reason, time: event.ts ? ago(event.ts) : 'Sending…', icon: !event.isOn ? icons.check : event.deviceId.startsWith('irrigation-') ? icons.dry : event.deviceId === 'frost-heater' ? icons.heat : icons.wind,
+  }));
+  const groups = [
+    { title: 'Now', showChevron: true, alerts: now, empty: status === 'ready' ? 'All readings are inside your limits.' : 'Loading…' },
+    { title: 'Earlier', showChevron: false, alerts: earlier, empty: 'No device activity yet.' },
+  ];
+
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
@@ -44,7 +61,7 @@ export default function AlertsScreen() {
             </Pressable>
             <View style={styles.headerCopy}>
               <Text accessibilityRole="header" style={styles.heading}>Alerts</Text>
-              <Text style={[styles.caption, styles.headerText]}>{groups[0].alerts.length} unread</Text>
+              <Text style={[styles.caption, styles.headerText]}>{now.length === 0 ? 'Nothing needs you' : `${now.length} now`}</Text>
             </View>
           </View>
           <View style={styles.sheet}>
@@ -52,10 +69,11 @@ export default function AlertsScreen() {
               <View key={group.title} style={styles.group}>
                 <Text accessibilityRole="header" style={styles.groupTitle}>{group.title}</Text>
                 <View style={styles.card}>
+                  {group.alerts.length === 0 && <Text style={[styles.caption, styles.empty]}>{group.empty}</Text>}
                   {group.alerts.map((alert, index) => (
-                    <Pressable key={alert.title} style={[styles.row, index > 0 && styles.separator]}
-                      disabled={!('href' in alert)} accessibilityRole={'href' in alert ? 'button' : undefined}
-                      onPress={() => { if ('href' in alert) router.push(alert.href); }}>
+                    <Pressable key={alert.key} style={[styles.row, index > 0 && styles.separator]}
+                      disabled={!alert.href} accessibilityRole={alert.href ? 'button' : undefined}
+                      onPress={() => { if (alert.href) router.push(alert.href); }}>
                       <Image source={alert.icon} style={styles.icon} />
                       <View style={styles.copy}>
                         <Text style={styles.title}>{alert.title}</Text>
@@ -95,5 +113,6 @@ const styles = StyleSheet.create({
   smallIcon: { width: 20, height: 20 },
   copy: { flex: 1, gap: 2 },
   title: { fontFamily: 'Onest', fontSize: 15, lineHeight: 20, color: palette.forest },
+  empty: { paddingVertical: 16 },
   caption: { fontFamily: 'Onest', fontSize: 13, lineHeight: 18, color: '#5F6D65' },
 });
