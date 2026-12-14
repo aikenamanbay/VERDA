@@ -47,31 +47,38 @@ export default function ControlScreen() {
     return `${device.type === 'frostHeater' ? 'Emergency backup. ' : ''}${on}${until}${by}`;
   };
 
+  function showCommandError(cause: unknown, fallback: string) {
+    const detail = cause instanceof Error ? cause.message : fallback;
+    if (!detail.startsWith('No internet.')) setMessage({ text: detail, error: true });
+  }
+
   async function toggle(device: Device, value: boolean, title: string) {
+    if (!online) return;
     setMessage(null);
     setPending(device.id);
     try {
       const seconds = await setDevice(device.id, value);
       setMessage({ text: `${title}: ${device.type === 'ventilation' ? (value ? 'open' : 'closed') : value ? 'on' : 'off'} ✓ saved in ${seconds} s`, error: false });
     } catch (cause) {
-      setMessage({ text: cause instanceof Error ? cause.message : 'The command failed.', error: true });
+      showCommandError(cause, 'The command failed.');
     } finally {
       setPending(null);
     }
   }
 
   async function changeMode(next: (typeof modes)[number]) {
+    if (!online || next === (auto ? 'Auto' : 'Manual')) return;
     setMessage(null);
     try {
       await setMode(next === 'Auto' ? 'auto' : 'manual');
     } catch (cause) {
-      setMessage({ text: cause instanceof Error ? cause.message : 'Could not change the mode.', error: true });
+      showCommandError(cause, 'Could not change the mode.');
     }
   }
 
   const rules = [
     { title: `Soil below ${rule.soilMoistureBelow}%`, note: `Water for ${rule.waterMinutes} min, then wait ${rule.waitMinutes} min · Zones ${rule.zoneIds.join(', ')}`, route: '/watering-rule' },
-    { title: `Air above crop limit (cucumber ${formatTemp(cucumberMax, settings.units)})`, note: 'Open roof vents, close 2° below the limit', route: '/settings' },
+    { title: `Air above crop limit (cucumber ${formatTemp(cucumberMax, settings.units)})`, note: 'Open on heat; close if a bed is too cold or all are 2° below their limits', route: '/settings' },
     { title: settings.schedule.growLights, note: `Grow lights on · No watering ${settings.schedule.noWatering}`, route: '/settings' },
   ] as const;
 
@@ -79,10 +86,15 @@ export default function ControlScreen() {
     <VerdaSheet title="Control" subtitle={auto ? 'VERDA runs the rules for you' : 'You decide when devices run'} tabs>
       <Segments items={modes} value={auto ? 'Auto' : 'Manual'} onChange={changeMode} />
       {/* Always one line, so the switches below do not jump when a command is sent or confirmed. */}
-      <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[ui.title, message?.error && styles.error]}>
-        {pending ? 'Sending…' : message?.text ?? (auto ? 'Switch to Manual to control devices yourself' : 'Tap a switch to control a device')}
-      </Text>
-      {!online && <Text accessibilityRole="alert" style={[ui.note, styles.error]}>Offline. Commands are paused until the connection is back.</Text>}
+      {online ? (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[ui.title, message?.error && styles.error]}>
+          {pending ? 'Sending…' : message?.text ?? (auto ? 'Switch to Manual to control devices yourself' : 'Tap a switch to control a device')}
+        </Text>
+      ) : (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[ui.note, styles.error]}>
+          Offline. Commands are paused until the connection is back.
+        </Text>
+      )}
       {auto && <>
         <Text style={ui.heading}>Rules</Text>
         <View style={ui.card}>

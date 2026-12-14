@@ -105,21 +105,23 @@ function inWindow(value, hour) {
 
 /** The app's Auto rules (app/src/data/model.ts), checked here every 30 min while the app is closed. */
 export function autoCommands(zones, devices, settings, hour, now = Date.now()) {
-  const rules = settings?.rules ?? {};
+  const rules = settings?.rules ?? settings?.cropProfiles?.rules ?? {};
+  const schedule = settings?.schedule ?? settings?.cropProfiles?.schedule ?? {};
   const threshold = rules.soilMoistureBelow ?? 30;
   const minutes = rules.waterMinutes ?? 2;
   const wait = rules.waitMinutes ?? 30;
   const selected = rules.zoneIds ?? ['B', 'E'];
-  const quiet = inWindow(settings?.schedule?.noWatering ?? '22:00 to 06:00', hour);
-  const profileOf = (zone) => settings?.cropProfiles?.[zone.crop] ?? { airTempMax: 28, airTempMin: 18 };
+  const quiet = inWindow(schedule.noWatering ?? '22:00 to 06:00', hour);
+  const profileOf = (zone) => ({ airTempMax: 28, airTempMin: 18, ...settings?.cropProfiles?.[zone.crop] });
   const commands = [];
   for (const zone of zones) {
     const device = devices[`irrigation-${zone.id}`];
     if (!device) continue;
     if (device.isOn) {
       const until = device.runUntil?.toMillis?.() ?? null;
-      if (device.source === 'auto' && until !== null && until <= now)
-        commands.push({ id: device.id, isOn: false, reason: `Watered Zone ${zone.id} for ${minutes} min` });
+      const finished = until !== null && until <= now;
+      if (device.source !== 'auto' || until === null || finished || !selected.includes(zone.id))
+        commands.push({ id: device.id, isOn: false, reason: finished ? `Watered Zone ${zone.id} for ${minutes} min` : `Auto ended the previous watering run in Zone ${zone.id}` });
       continue;
     }
     const last = device.lastRunAt?.toMillis?.() ?? 0;
@@ -127,12 +129,17 @@ export function autoCommands(zones, devices, settings, hour, now = Date.now()) {
       commands.push({ id: device.id, isOn: true, runMinutes: minutes, reason: `Soil ${zone.soilMoisture}% < ${threshold}% in Zone ${zone.id}` });
   }
   const vents = devices['roof-vents'];
-  if (vents) {
+  if (vents && zones.length) {
+    const cold = zones.find((zone) => zone.airTemp < profileOf(zone).airTempMin);
     const hot = zones.find((zone) => zone.airTemp > profileOf(zone).airTempMax);
     const cool = zones.every((zone) => zone.airTemp <= profileOf(zone).airTempMax - 2);
-    if (!vents.isOn && hot) commands.push({ id: vents.id, isOn: true, reason: `Zone ${hot.id} reached ${hot.airTemp}°` });
-    else if (vents.isOn && vents.source === 'auto' && cool) commands.push({ id: vents.id, isOn: false, reason: 'All beds are back in range' });
+    if (!vents.isOn && hot && !cold) commands.push({ id: vents.id, isOn: true, reason: `Zone ${hot.id} reached ${hot.airTemp}°` });
+    else if (vents.isOn && (cool || cold)) commands.push({ id: vents.id, isOn: false, reason: cold ? `Zone ${cold.id} is getting cold` : 'All beds are back in range' });
   }
+  const lights = devices['grow-lights'];
+  const lightsOn = inWindow(schedule.growLights ?? '06:00 to 08:00', hour);
+  if (lights && lights.isOn !== lightsOn)
+    commands.push({ id: lights.id, isOn: lightsOn, reason: lightsOn ? 'Grow-light schedule started' : 'Grow-light schedule ended' });
   return commands;
 }
 

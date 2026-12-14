@@ -63,7 +63,7 @@ export default function HistoryScreen() {
   const bed = zones.find((item) => item.id === zone);
   const unit = settings.units;
   const limits = bed ? settings.cropProfiles[bed.crop] : settings.cropProfiles.Cucumber;
-  const points = state.status === 'ready' ? toPoints(state.readings, zone as ZoneId | 'All', period) : [];
+  const points = state.status === 'ready' ? toPoints(state.readings, zone as ZoneId | 'All', period, state.loadedAt) : [];
   const hasData = points.some((point) => point.soil !== null);
   const soil = points.map((point) => point.soil);
   const air = points.map((point) => (point.air === null ? null : toDisplayTemp(point.air, unit)));

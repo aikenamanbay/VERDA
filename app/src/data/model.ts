@@ -244,8 +244,8 @@ export function automationCommands(zones: Zone[], devices: Record<string, Device
     const selected = rule.zoneIds.includes(zone.id);
     if (device.isOn) {
       const finished = device.runUntil ? device.runUntil.getTime() <= now.getTime() : false;
-      if (device.source === 'auto' && (finished || !selected))
-        commands.push({ deviceId: device.id, isOn: false, reason: finished ? `Watered Zone ${zone.id} for ${rule.waterMinutes} min` : `Zone ${zone.id} removed from the rule` });
+      if (device.source !== 'auto' || !device.runUntil || finished || !selected)
+        commands.push({ deviceId: device.id, isOn: false, reason: finished ? `Watered Zone ${zone.id} for ${rule.waterMinutes} min` : `Auto ended the previous watering run in Zone ${zone.id}` });
       continue;
     }
     if (!selected || quiet || zone.soilMoisture >= rule.soilMoistureBelow) continue;
@@ -254,15 +254,15 @@ export function automationCommands(zones: Zone[], devices: Record<string, Device
       commands.push({ deviceId: device.id, isOn: true, runMinutes: rule.waterMinutes, reason: `Soil ${zone.soilMoisture}% < ${rule.soilMoistureBelow}% in Zone ${zone.id}` });
   }
 
-  // 2. Vents: open when any bed is above its crop's max, close when every bed is 2° below it.
+  // One shared vent: a cold bed takes priority. Otherwise use a 2 °C margin before closing.
   const vents = devices[VENTS];
   if (vents && zones.length) {
     const hot = zones.find((zone) => zone.airTemp > limitsFor(zone, settings).airTempMax);
     const coolEnough = zones.every((zone) => zone.airTemp <= limitsFor(zone, settings).airTempMax - 2);
     const cold = zones.find((zone) => zone.airTemp < limitsFor(zone, settings).airTempMin);
-    if (!vents.isOn && hot)
+    if (!vents.isOn && hot && !cold)
       commands.push({ deviceId: VENTS, isOn: true, reason: `Zone ${hot.id} reached ${formatTemp(hot.airTemp, settings.units)}` });
-    else if (vents.isOn && vents.source === 'auto' && (coolEnough || cold))
+    else if (vents.isOn && (coolEnough || cold))
       commands.push({ deviceId: VENTS, isOn: false, reason: cold ? `Zone ${cold.id} is getting cold` : 'All beds are back in range' });
   }
 
@@ -270,7 +270,7 @@ export function automationCommands(zones: Zone[], devices: Record<string, Device
   const lights = devices[LIGHTS];
   if (lights) {
     const shouldBeOn = inWindow(settings.schedule.growLights, now);
-    if (lights.isOn !== shouldBeOn && (shouldBeOn || lights.source === 'auto'))
+    if (lights.isOn !== shouldBeOn)
       commands.push({ deviceId: LIGHTS, isOn: shouldBeOn, reason: shouldBeOn ? 'Grow-light schedule started' : 'Grow-light schedule ended' });
   }
   return commands;

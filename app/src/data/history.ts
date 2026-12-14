@@ -20,8 +20,8 @@ const periodSpec = {
 export async function fetchHistory(greenhouseId: string, period: Period, now = new Date()): Promise<Reading[]> {
   const { db } = firebase();
   const from = Timestamp.fromMillis(now.getTime() - periodSpec[period].span);
-  // One range filter on ts needs no extra index; zones are filtered in the app.
-  const snapshot = await getDocs(query(collection(db, 'greenhouses', greenhouseId, 'history'), where('ts', '>=', from), orderBy('ts')));
+  const until = Timestamp.fromDate(now);
+  const snapshot = await getDocs(query(collection(db, 'greenhouses', greenhouseId, 'history'), where('ts', '>=', from), where('ts', '<=', until), orderBy('ts')));
   return snapshot.docs.flatMap((doc) => {
     const d = doc.data();
     if (!(d.ts instanceof Timestamp) || typeof d.soilMoisture !== 'number' || typeof d.airTemp !== 'number') return [];
@@ -36,14 +36,16 @@ const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** Averages the readings of one zone (or all zones) into fixed time buckets. Empty buckets stay null. */
 export function toPoints(readings: Reading[], zone: ZoneId | 'All', period: Period, now = new Date()): Point[] {
   const { span, bucket } = periodSpec[period];
-  const end = Math.ceil(now.getTime() / bucket) * bucket;
+  const end = now.getTime();
   const start = end - span;
   const count = span / bucket;
   const groups = Array.from({ length: count }, () => [] as Reading[]);
   for (const reading of readings) {
     if (zone !== 'All' && reading.zoneId !== zone) continue;
-    const index = Math.floor((reading.ts.getTime() - start) / bucket);
-    if (index >= 0 && index < count) groups[index].push(reading);
+    const timestamp = reading.ts.getTime();
+    if (timestamp < start || timestamp > end) continue;
+    const index = Math.min(count - 1, Math.floor((timestamp - start) / bucket));
+    groups[index].push(reading);
   }
   return groups.map((group, index) => {
     const at = new Date(start + index * bucket);
@@ -68,8 +70,9 @@ export function useHistory(period: Period) {
   useEffect(() => {
     if (!greenhouseId) return;
     let active = true;
-    fetchHistory(greenhouseId, period)
-      .then((readings) => active && setResult({ key, state: { status: 'ready', readings, loadedAt: new Date() } }))
+    const loadedAt = new Date();
+    fetchHistory(greenhouseId, period, loadedAt)
+      .then((readings) => active && setResult({ key, state: { status: 'ready', readings, loadedAt } }))
       .catch((error) => active && setResult({ key, state: { status: 'error', message: firestoreErrorMessage(error) } }));
     return () => { active = false; };
   }, [greenhouseId, period, key]);
