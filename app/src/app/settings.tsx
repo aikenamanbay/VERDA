@@ -51,7 +51,7 @@ function convertProfile(profile: Limits, to: Unit): Limits {
 export default function SettingsScreen() {
   const { rule, setRule, settings, setSettings, mode, setMode } = useVerdaDemo();
   const [crop, setCrop] = useState<Crop>('Cucumber');
-  const [profiles, setProfiles] = useState(() => {
+  const [profiles, setProfiles] = useState<Partial<Record<Crop, Limits>>>(() => {
     const initial = { ...settings.profiles, Cucumber: { ...(settings.profiles.Cucumber ?? defaults), soilMin: String(rule.threshold) } };
     if (settings.unit === 'Fahrenheit') {
       for (const key of Object.keys(initial) as Crop[]) {
