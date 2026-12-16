@@ -115,7 +115,7 @@ export default function HistoryScreen() {
         </View>
       )}
       {series.length > 0 && <>
-        <Text style={ui.note}>{points.length} stored samples · values grouped by ${period.toLowerCase()} · units shown on each axis</Text>
+        <Text style={ui.note}>{points.length} stored samples · values grouped by {period.toLowerCase()} · units shown on each axis</Text>
         <ReadingChart title="Soil moisture" color="#F3A220" series={soil} labels={labels}
           min={0} max={100} unit="%" threshold={30} />
         <ReadingChart title="Air temperature" color="#1F8A4C" series={air} labels={labels}
