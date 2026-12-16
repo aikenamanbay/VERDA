@@ -1,0 +1,158 @@
+import { FirebaseError } from 'firebase/app';
+import {
+  addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp,
+  setDoc, Timestamp, updateDoc, where,
+} from 'firebase/firestore';
+
+import { currentUser } from './auth';
+import { firebase, greenhouseId } from './firebase';
+import { fetchZones, type Zone } from './greenhouse';
+
+export type GreenhouseLimits = {
+  profiles: Record<string, { airMin: string; airMax: string; humidityMin: string; humidityMax: string; soilMin: string; soilMax: string }>;
+  lights: string;
+  quiet: string;
+  unit: 'Celsius' | 'Fahrenheit';
+  watering: { threshold: number; minutes: number; wait: number; zones: string[] };
+  mode: 'Manual' | 'Auto';
+};
+
+export type GreenhouseAlert = {
+  id: string;
+  title: string;
+  detail: string;
+  zoneId: string;
+  type: string;
+  createdAt: Date | null;
+  read: boolean;
+};
+
+export type HistoryPoint = {
+  id: string;
+  zoneId: string;
+  timestamp: Date;
+  airTemp: number;
+  airHumidity: number;
+  soilMoisture: number;
+  light: number;
+};
+
+async function ownerDb() {
+  const user = await currentUser();
+  if (!user) throw new Error('Log in to access greenhouse data.');
+  return { user, db: firebase().db };
+}
+
+export async function fetchGreenhouseSettings(): Promise<GreenhouseLimits | null> {
+  const { db } = await ownerDb();
+  const snapshot = await getDoc(doc(db, 'greenhouses', greenhouseId, 'settings', 'preferences'));
+  return snapshot.exists() ? snapshot.data() as GreenhouseLimits : null;
+}
+
+export async function saveGreenhouseSettings(settings: GreenhouseLimits): Promise<void> {
+  const { user, db } = await ownerDb();
+  await setDoc(doc(db, 'greenhouses', greenhouseId, 'settings', 'preferences'), {
+    ...settings,
+    ownerId: user.uid,
+    updatedAt: serverTimestamp(),
+  }, { merge: true });
+}
+
+export async function saveDeviceState(zoneId: string, device: string, enabled: boolean): Promise<void> {
+  const { user, db } = await ownerDb();
+  const safeId = zoneId + '_' + device;
+  await setDoc(doc(db, 'greenhouses', greenhouseId, 'devices', safeId), {
+    zoneId,
+    device,
+    enabled,
+    source: 'app',
+    requestedBy: user.uid,
+    updatedAt: serverTimestamp(),
+  }, { merge: true });
+}
+
+export async function fetchGreenhouseAlerts(): Promise<GreenhouseAlert[]> {
+  const { db } = await ownerDb();
+  const alertsQuery = query(
+    collection(db, 'greenhouses', greenhouseId, 'alerts'),
+    orderBy('createdAt', 'desc'),
+    limit(50),
+  );
+  const snapshot = await getDocs(alertsQuery);
+  return snapshot.docs.map((item) => {
+    const data = item.data();
+    return {
+      id: item.id,
+      title: String(data.title ?? 'Greenhouse alert'),
+      detail: String(data.detail ?? ''),
+      zoneId: String(data.zoneId ?? ''),
+      type: String(data.type ?? 'info'),
+      createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate() : null,
+      read: data.read === true,
+    };
+  });
+}
+
+export async function markGreenhouseAlertRead(alertId: string): Promise<void> {
+  const { db } = await ownerDb();
+  await updateDoc(doc(db, 'greenhouses', greenhouseId, 'alerts', alertId), { read: true });
+}
+
+export async function fetchGreenhouseHistory(period: 'Day' | 'Week' | 'Year', zoneId?: string): Promise<HistoryPoint[]> {
+  const { db } = await ownerDb();
+  const historyQuery = query(
+    collection(db, 'greenhouses', greenhouseId, 'history'),
+    orderBy('timestamp', 'desc'),
+    limit(1000),
+  );
+  const snapshot = await getDocs(historyQuery);
+  const now = Date.now();
+  const duration = period === 'Day' ? 24 * 60 * 60 * 1000
+    : period === 'Week' ? 7 * 24 * 60 * 60 * 1000 : 365 * 24 * 60 * 60 * 1000;
+  return snapshot.docs.map((item) => {
+    const data = item.data();
+    return {
+      id: item.id,
+      zoneId: String(data.zoneId ?? ''),
+      timestamp: data.timestamp instanceof Timestamp ? data.timestamp.toDate() : new Date(),
+      airTemp: Number(data.airTemp),
+      airHumidity: Number(data.airHumidity),
+      soilMoisture: Number(data.soilMoisture),
+      light: Number(data.light),
+    };
+  }).filter((item) => now - item.timestamp.getTime() <= duration && (!zoneId || zoneId === 'All' || item.zoneId === zoneId))
+    .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+}
+
+export async function runGreenhouseAutomation(): Promise<void> {
+  const { user, db } = await ownerDb();
+  const [settingsSnapshot, zones] = await Promise.all([
+    getDoc(doc(db, 'greenhouses', greenhouseId, 'settings', 'preferences')),
+    fetchZones(),
+  ]);
+  const settings = settingsSnapshot.exists() ? settingsSnapshot.data() as Partial<GreenhouseLimits> : {};
+  if (settings.mode !== 'Auto') return;
+  const watering = settings.watering ?? { threshold: 30, minutes: 2, wait: 30, zones: ['B', 'E'] };
+  const profiles = settings.profiles ?? {};
+  for (const zone of zones) {
+    const profile = profiles[zone.crop] ?? { airMax: '28', soilMin: '30' };
+    const shouldWater = watering.zones.includes(zone.id) && zone.soilMoisture < Number(profile.soilMin ?? watering.threshold);
+    const shouldVent = zone.airTemp > Number(profile.airMax ?? 28);
+    await Promise.all([
+      saveDeviceState(zone.id, 'watering', shouldWater),
+      saveDeviceState(zone.id, 'vents', shouldVent),
+    ]);
+  }
+  await setDoc(doc(db, 'greenhouses', greenhouseId, 'automation', 'last-run'), {
+    ownerId: user.uid,
+    ranAt: serverTimestamp(),
+    zoneCount: zones.length,
+  }, { merge: true });
+}
+
+export function cloudErrorMessage(error: unknown): string {
+  if (error instanceof FirebaseError) return error.code === 'permission-denied'
+    ? 'Firebase access rules do not allow this action. Check the owner account and Firestore rules.'
+    : 'Firebase request failed (' + error.code + ').';
+  return error instanceof Error ? error.message : 'Could not complete the Firebase request.';
+}
