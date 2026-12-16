@@ -124,20 +124,22 @@ export async function fetchGreenhouseHistory(period: 'Day' | 'Week' | 'Year', zo
     .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 }
 
-export async function runGreenhouseAutomation(): Promise<void> {
+export async function runGreenhouseAutomation(): Promise<Record<string, { watering: boolean; vents: boolean }>> {
   const { user, db } = await ownerDb();
   const [settingsSnapshot, zones] = await Promise.all([
     getDoc(doc(db, 'greenhouses', greenhouseId, 'settings', 'preferences')),
     fetchZones(),
   ]);
   const settings = settingsSnapshot.exists() ? settingsSnapshot.data() as Partial<GreenhouseLimits> : {};
-  if (settings.mode !== 'Auto') return;
+  if (settings.mode !== 'Auto') return {};
+  const states: Record<string, { watering: boolean; vents: boolean }> = {};
   const watering = settings.watering ?? { threshold: 30, minutes: 2, wait: 30, zones: ['B', 'E'] };
   const profiles = settings.profiles ?? {};
   for (const zone of zones) {
     const profile = profiles[zone.crop] ?? { airMax: '28', soilMin: '30' };
     const shouldWater = watering.zones.includes(zone.id) && zone.soilMoisture < Number(profile.soilMin ?? watering.threshold);
     const shouldVent = zone.airTemp > Number(profile.airMax ?? 28);
+    states[zone.id] = { watering: shouldWater, vents: shouldVent };
     await Promise.all([
       saveDeviceState(zone.id, 'watering', shouldWater),
       saveDeviceState(zone.id, 'vents', shouldVent),
@@ -148,6 +150,7 @@ export async function runGreenhouseAutomation(): Promise<void> {
     ranAt: serverTimestamp(),
     zoneCount: zones.length,
   }, { merge: true });
+  return states;
 }
 
 export function cloudErrorMessage(error: unknown): string {
