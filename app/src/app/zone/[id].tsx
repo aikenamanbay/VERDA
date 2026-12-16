@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { palette, screenSpacing } from '@/components/verda-auth';
 import { beds, demoReadings, useVerdaDemo } from '@/components/verda-demo';
-import { cloudErrorMessage, saveDeviceState } from '@/data';
+import { cloudErrorMessage, fetchDeviceStates, saveDeviceState } from '@/data';
 
 export default function ZoneScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -17,6 +17,17 @@ export default function ZoneScreen() {
   const [commandError, setCommandError] = useState('');
   const watering = bed ? zoneDevices[bed.id]?.water ?? false : false;
   const cooling = bed ? zoneDevices[bed.id]?.vents ?? false : false;
+
+  useEffect(() => {
+    if (!bed) return;
+    let active = true;
+    fetchDeviceStates().then((states) => {
+      if (!active) return;
+      setZoneDevice(bed.id, 'water', states[bed.id + '_watering']?.enabled ?? false);
+      setZoneDevice(bed.id, 'vents', states[bed.id + '_vents']?.enabled ?? false);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [bed, setZoneDevice]);
 
   useEffect(() => {
     if (!pending || !bed) return;
