@@ -46,7 +46,7 @@ export default function HomeScreen() {
   const { mode } = useVerdaDemo();
   const activeIssues = alerts.filter((alert) => !alert.read).slice(0, 2);
   const count = activeIssues.length;
-  const status = count === 0 ? 'Everything is fine' : count === 1 ? '1 bed needs you' : '2 beds need you';
+  const status = count === 0 ? 'Everything is fine' : count === 1 ? '1 alert needs you' : '2 alerts need you';
   const average = live ? `Average of ${bedCount} beds` : state.status === 'loading' ? 'Loading…' : 'Not loaded';
   const inRange = live ? 'In range' : average;
   const metrics = [
