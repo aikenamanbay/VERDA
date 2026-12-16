@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Button, palette } from '@/components/verda-auth';
-import { useVerdaDemo } from '@/components/verda-demo';
+import { useVerdaDemo, type ZoneId } from '@/components/verda-demo';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
 import {
   cloudErrorMessage, fetchGreenhouseSettings, runGreenhouseAutomation,
@@ -14,7 +14,7 @@ import {
 const modes = ['Manual', 'Auto'] as const;
 
 export default function ControlScreen() {
-  const { mode, setMode, watering, setWatering, cooling, setCooling, lights, setLights, heater, setHeater, rule, settings, setSettings } = useVerdaDemo();
+  const { mode, setMode, watering, setWatering, cooling, setCooling, lights, setLights, heater, setHeater, rule, setRule, settings, setSettings } = useVerdaDemo();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const auto = mode === 'Auto';
@@ -28,9 +28,9 @@ export default function ControlScreen() {
       if (!active || !saved) return;
       if (saved.mode === 'Manual' || saved.mode === 'Auto') setMode(saved.mode);
       if (saved.profiles && saved.lights && saved.quiet && saved.unit) {
-        setSettings({ profiles: saved.profiles, lights: saved.lights, quiet: saved.quiet, unit: saved.unit });
+        setSettings({ profiles: saved.profiles as typeof settings.profiles, lights: saved.lights, quiet: saved.quiet, unit: saved.unit });
       }
-      if (saved.watering) setRule(saved.watering);
+      if (saved.watering) setRule({ ...saved.watering, zones: saved.watering.zones as ZoneId[] });
     }).catch((cause) => {
       if (active) setMessage(cloudErrorMessage(cause));
     });
@@ -54,7 +54,11 @@ export default function ControlScreen() {
     setMessage('');
     try {
       await persistSettings(next);
-      if (next === 'Auto') await runGreenhouseAutomation();
+      if (next === 'Auto') {
+        const states = await runGreenhouseAutomation();
+        setCooling(states.A?.vents ?? false);
+        setWatering(states.B?.watering ?? false);
+      }
       setMode(next);
     } catch (cause) {
       setMessage(cloudErrorMessage(cause));
