@@ -49,7 +49,7 @@ function convertProfile(profile: Limits, to: Unit): Limits {
 }
 
 export default function SettingsScreen() {
-  const { rule, setRule, settings, setSettings, mode } = useVerdaDemo();
+  const { rule, setRule, settings, setSettings, mode, setMode } = useVerdaDemo();
   const [crop, setCrop] = useState<Crop>('Cucumber');
   const [profiles, setProfiles] = useState(() => {
     const initial = { ...settings.profiles, Cucumber: { ...(settings.profiles.Cucumber ?? defaults), soilMin: String(rule.threshold) } };
@@ -84,11 +84,12 @@ export default function SettingsScreen() {
       if (saved.quiet) setQuiet(saved.quiet);
       if (saved.unit) setUnit(saved.unit);
       if (saved.watering) setRule({ ...saved.watering, zones: saved.watering.zones as ZoneId[] });
+      if (saved.mode === 'Manual' || saved.mode === 'Auto') setMode(saved.mode);
     }).catch((cause) => {
       if (active) setMessage(cloudErrorMessage(cause));
     });
     return () => { active = false; };
-  }, [setRule]);
+  }, [setMode, setRule]);
 
   function changeUnit(next: Unit) {
     if (next === unit) return;
