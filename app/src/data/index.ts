@@ -4,6 +4,7 @@ export { currentUser, signIn, signInErrorMessage, signOut } from './auth';
 export { fetchHomeSummary, fetchZones, readErrorMessage, type HomeSummary, type Zone } from './greenhouse';
 export {
   cloudErrorMessage,
+  fetchColdNightForecast,
   fetchDeviceStates,
   fetchGreenhouseAlerts,
   fetchGreenhouseHistory,
