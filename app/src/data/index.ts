@@ -13,6 +13,7 @@ export {
   runGreenhouseAutomation,
   saveDeviceState,
   saveGreenhouseSettings,
+  type ColdNightForecast,
   type GreenhouseAlert,
   type GreenhouseLimits,
   type HistoryPoint,
