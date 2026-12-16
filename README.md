@@ -98,4 +98,4 @@ The app stores interface preferences and Cold Night checklist progress in AsyncS
 6. Restart the app and confirm that local checklist progress and preferences remain; confirm cloud settings and device states are loaded after sign-in.
 7. Open Alerts and History after the sensor simulator has run; confirm that alerts and chart points come from Firestore. Open Cold Night and check the live forecast; checklist confirmations remain local.
 
-See [Week 4–6 implementation status](docs/week4-6-implementation.md) for the module-by-module scope and remaining integration work. GitHub Actions also runs Expo lint, TypeScript checks, and the sensor simulator dry run through [app-checks.yml](.github/workflows/app-checks.yml).
+See [Week 4–6 implementation status](docs/week4-6-implementation.md) for the module-by-module scope and remaining integration work. A GitHub Actions workflow is configured to run Expo lint, TypeScript checks, and the sensor simulator dry run through [app-checks.yml](.github/workflows/app-checks.yml).
