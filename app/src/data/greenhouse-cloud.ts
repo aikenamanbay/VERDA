@@ -1,12 +1,12 @@
 import { FirebaseError } from 'firebase/app';
 import {
-  addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp,
+  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp,
   setDoc, Timestamp, updateDoc, where,
 } from 'firebase/firestore';
 
 import { currentUser } from './auth';
 import { firebase, greenhouseId } from './firebase';
-import { fetchZones, type Zone } from './greenhouse';
+import { fetchZones } from './greenhouse';
 
 export type GreenhouseLimits = {
   profiles: Record<string, { airMin: string; airMax: string; humidityMin: string; humidityMax: string; soilMin: string; soilMax: string }>;
