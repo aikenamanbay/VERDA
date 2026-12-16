@@ -9,7 +9,7 @@ import { firebase, greenhouseId } from './firebase';
 import { fetchZones } from './greenhouse';
 
 export type GreenhouseLimits = {
-  profiles: Record<string, { airMin: string; airMax: string; humidityMin: string; humidityMax: string; soilMin: string; soilMax: string }>;
+  profiles: Partial<Record<string, { airMin: string; airMax: string; humidityMin: string; humidityMax: string; soilMin: string; soilMax: string }>>;
   lights: string;
   quiet: string;
   unit: 'Celsius' | 'Fahrenheit';
