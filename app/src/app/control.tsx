@@ -53,7 +53,7 @@ export default function ControlScreen() {
 
   const persistSettings = useCallback(async (nextMode: 'Manual' | 'Auto') => {
     const saved: GreenhouseLimits = {
-      profiles: settings.profiles,
+      profiles: settings.profiles as GreenhouseLimits['profiles'],
       lights: settings.lights,
       quiet: settings.quiet,
       unit: settings.unit,
