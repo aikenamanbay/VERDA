@@ -54,7 +54,7 @@ The Week 2 documentation lists the remaining prototype fixes before the defense.
 ## Repository layout
 
 - [brief/](brief/) contains the team’s idea presentation.
-- [docs/](docs/) contains the Week 1 charter, Week 2 documents, [Week 4 demo checklist](docs/week4-demo-checklist.md), [Week 4–6 implementation status](docs/week4-6-implementation.md), and [final defense presentation outline](docs/final-defense-presentation.md).
+- [docs/](docs/) contains the Week 1 charter, Week 2 documents, [Week 4 demo checklist](docs/week4-demo-checklist.md), [Week 4–6 implementation status](docs/week4-6-implementation.md), and [final defense presentation outline](docs/final-defense-presentation.md), and [demo video script](docs/demo-video-script.md).
 - [design/week2-review/](design/week2-review/) contains the current architecture diagram.
 - [app/](app/) is the Expo app. Screens live in `app/src/app/`, shared UI in `app/src/components/`.
 - [app/src/data/](app/src/data/) is the data layer: Firebase setup (`firebase.ts`), sign-in (`auth.ts`), Firestore reads (`greenhouse.ts`) and the Home hook (`use-home-summary.ts`). Screens import from `@/data` only.
@@ -98,4 +98,4 @@ The app stores interface preferences and Cold Night checklist progress in AsyncS
 6. Restart the app and confirm that local checklist progress and preferences remain; confirm cloud settings and device states are loaded after sign-in.
 7. Open Alerts and History after the sensor simulator has run; confirm that alerts and chart points come from Firestore. Open Cold Night and check the live forecast; checklist confirmations remain local.
 
-See [Week 4–6 implementation status](docs/week4-6-implementation.md) for the module-by-module scope and remaining integration work.
+See [Week 4–6 implementation status](docs/week4-6-implementation.md) for the module-by-module scope and remaining integration work. GitHub Actions also runs Expo lint, TypeScript checks, and the sensor simulator dry run through [app-checks.yml](.github/workflows/app-checks.yml).
