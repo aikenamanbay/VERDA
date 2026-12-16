@@ -23,6 +23,10 @@ Aigerim, 37, grows tomato seedlings, cucumbers and lettuce in an unheated 6-bed 
 
 Team responsibilities are listed above. Application development starts in Week 3.
 
+## Start here — weekly assignment map
+
+Open the [documentation index](docs/README.md). It shows exactly where each week's assignment, source code, demo checklist, presentation, and video script are stored. Direct links: [Week 4](docs/week4/README.md) · [Week 5](docs/week5/README.md) · [Week 6](docs/week6/README.md).
+
 ## Project status
 
 | Week | Deliverable | Status |
@@ -30,9 +34,9 @@ Team responsibilities are listed above. Application development starts in Week 3
 | 1 | Idea and team ([project charter PDF](docs/VERDA-Week1-Project-Charter.pdf)) | Complete |
 | 2 | Design ([documentation](docs/week2-review/README.md), [PDF](docs/week2-review/VERDA-Week2-Design-Supplement.pdf), [app diagram](design/week2-review/architecture.svg)) | Prototype and documents available |
 | 3 | App skeleton and test data | Complete: all screens in `app/`, login with Firebase Auth, Home reads Firestore |
-| 4 | Login, dashboard and device control (M1–M3) | Implemented in the app prototype; Firestore-backed login, readings and virtual device commands |
-| 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Implemented in the software prototype with Firestore settings, device states, generated alerts and stored history |
-| 6 | Signature feature and final defense | Cold Night checklist, frost-risk map and live 24-hour Almaty forecast implemented |
+| 4 | Login, dashboard and device control (M1–M3) | Implemented in the PR branch; verification with the team Firebase project pending |
+| 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Implemented in the PR branch; CI and seven-day history verification pending |
+| 6 | Signature feature and final defense | Cold Night feature and defense materials added; final recording and live demo pending |
 
 ## Current Figma prototype
 
@@ -54,7 +58,7 @@ The Week 2 documentation lists the remaining prototype fixes before the defense.
 ## Repository layout
 
 - [brief/](brief/) contains the team’s idea presentation.
-- [docs/](docs/) contains the Week 1 charter, Week 2 documents, [Week 4 demo checklist](docs/week4-demo-checklist.md), [Week 4–6 implementation status](docs/week4-6-implementation.md), and [final defense presentation outline](docs/final-defense-presentation.md), and [demo video script](docs/demo-video-script.md).
+- [docs/](docs/) contains the [weekly assignment index](docs/README.md), [Week 1 charter](docs/VERDA-Week1-Project-Charter.pdf), [Week 2 documents](docs/week2-review/README.md), [Week 4 folder](docs/week4/README.md), [Week 5 folder](docs/week5/README.md), [Week 6 folder](docs/week6/README.md), [Week 4 demo checklist](docs/week4-demo-checklist.md), [implementation status](docs/week4-6-implementation.md), [final presentation](docs/final-defense-presentation.md), and [demo video script](docs/demo-video-script.md).
 - [design/week2-review/](design/week2-review/) contains the current architecture diagram.
 - [app/](app/) is the Expo app. Screens live in `app/src/app/`, shared UI in `app/src/components/`.
 - [app/src/data/](app/src/data/) is the data layer: Firebase setup, authentication, Firestore readings, owner-scoped settings/devices/alerts/history (`greenhouse-cloud.ts`), and the Home hook. Screens import from `@/data` only.
@@ -76,6 +80,7 @@ Press `a` for the Android emulator, `i` for the iOS Simulator, or scan the QR co
 Data model: `greenhouses/verda-demo` (`ownerId` = owner UID) → `zones/A…F` with `name, crop, plantCount, airTemp, airHumidity, soilMoisture, light` (klx) and `updatedAt` (Timestamp). Only the owner can read; nothing is public.
 
 Never commit `.env.local`, passwords or service-account keys; they are in `.gitignore`.
+
 ## Week 4–6 implementation notes
 
 The current application is a software-only prototype. The Week 4 foundation includes Firebase email/password sign-in, a Home dashboard that reads the four greenhouse measurements from Firestore, and a device-control screen. Device switches write virtual device states to Firestore. The scheduled sensor simulator reads those states and reflects their effects in simulated readings; no physical greenhouse hardware is connected.
