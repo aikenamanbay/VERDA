@@ -72,6 +72,7 @@ export default function ControlScreen() {
         const states = await runGreenhouseAutomation();
         setCooling(states.A?.vents ?? false);
         setWatering(states.B?.watering ?? false);
+        setLights(states.A?.growLights ?? false);
       }
       setMode(next);
     } catch (cause) {
