@@ -13,6 +13,9 @@ import { fetchGreenhouseAlerts, useHomeSummary, type GreenhouseAlert } from '@/d
 const formatTime = (date: Date) =>
   date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+const alertColor = (type: string) => type === 'heat' ? '#B3261E' : type === 'humidity' ? '#315E86' : '#7A4B00';
+const alertBackground = (type: string) => type === 'heat' ? '#FDE7E4' : type === 'humidity' ? '#E8F1FA' : '#FFF1D2';
+
 const alertIcon = (type: string) => {
   if (type === 'heat') return require('../../assets/verda/home/imgIconTemp1.svg');
   if (type === 'dry') return require('../../assets/verda/home/imgIconDrop.svg');
@@ -106,14 +109,14 @@ export default function HomeScreen() {
               </View>
             )}
             {activeIssues.map((issue) => (
-              <Pressable key={issue.title} accessibilityRole="button" style={[styles.issue, { backgroundColor: issue.background }]}
+              <Pressable key={issue.title} accessibilityRole="button" style={[styles.issue, { backgroundColor: alertBackground(issue.type) }]}
                 onPress={() => issue.type === 'frost' ? router.push('/cold-night') : router.push({ pathname: '/zone/[id]', params: { id: issue.zoneId } })}>
                 <Image source={alertIcon(issue.type)} style={styles.icon22} />
                 <View style={styles.issueCopy}>
-                  <Text style={[styles.body, { color: issue.color }]}>{issue.title}</Text>
-                  <Text style={[styles.caption, { color: issue.color }]}>{issue.detail}</Text>
+                  <Text style={[styles.body, { color: alertColor(issue.type) }]}>{issue.title}</Text>
+                  <Text style={[styles.caption, { color: alertColor(issue.type) }]}>{issue.detail}</Text>
                 </View>
-                <Image source={issue.arrow} style={styles.icon20} />
+                <Image source={require('../../assets/verda/home/imgIconRight.svg')} style={styles.icon20} />
               </Pressable>
             ))}
             {count === 0 && (
