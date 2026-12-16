@@ -140,7 +140,7 @@ export async function fetchGreenhouseHistory(period: 'Day' | 'Week' | 'Year', zo
 function isWithinSchedule(range: string, date = new Date()): boolean {
   const [start, end] = range.split(' to ');
   const parse = (value: string) => {
-    const match = /^(\\d{2}):(\\d{2})$/.exec(value ?? '');
+    const match = /^(\d{2}):(\d{2})$/.exec(value ?? '');
     return match ? Number(match[1]) * 60 + Number(match[2]) : null;
   };
   const startMinute = parse(start);
