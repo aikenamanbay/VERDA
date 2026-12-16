@@ -127,7 +127,7 @@ export default function SettingsScreen() {
         (!bounds || (min >= bounds[0] && max <= bounds[1]));
     };
     const temperatureBounds: [number, number] = unit === 'Fahrenheit' ? [-4, 140] : [-20, 60];
-    const validTime = (value: string) => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value);
+    const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
     const validSchedule = (value: string) => {
       const [start, end] = value.split(' to ');
       return !!start && !!end && validTime(start) && validTime(end) && start !== end;
