@@ -69,11 +69,11 @@ This document records what is present in the repository and what still needs a r
 1. Sign in and show the four dashboard readings.
 2. Open the six-zone map and select a zone.
 3. Demonstrate Manual mode and explain the Auto watering/ventilation rules.
-4. Open Alerts and show how a heat/dry/frost item navigates to the relevant screen.
+4. Open Alerts and show how a heat/dry/humidity alert navigates to the relevant zone screen.
 5. Open History and change the period and zone filter.
 6. Edit a threshold in Settings, save it, then return to Control.
 7. Finish with the Cold Night checklist and frost-risk map.
-8. Clearly label static sample charts, forecast values, and local device switches as prototype data.
+8. Explain that History and Alerts are backed by Firestore records created by the simulator, the weather forecast is live Open-Meteo data, and device states represent virtual equipment rather than physical hardware.
 
 ## Remaining integration work before calling all criteria fully complete
 
