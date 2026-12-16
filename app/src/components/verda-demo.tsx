@@ -122,17 +122,6 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setZoneDevices((current) => ({ ...current, [zone]: { ...current[zone], [device]: value } }));
   }, []);
 
-  useEffect(() => {
-    if (!hydrated || mode !== 'Auto') return;
-    for (const bed of beds) {
-      const profile = settings.profiles[bed.crop] ?? defaultLimits;
-      const soilLimit = bed.crop === 'Cucumber' ? rule.threshold : Number(profile.soilMin);
-      const airLimit = Number(profile.airMax);
-      if (rule.zones.includes(bed.id) && bed.soil < soilLimit) setZoneDevice(bed.id, 'water', true);
-      if (bed.temp > airLimit) setZoneDevice(bed.id, 'vents', true);
-    }
-  }, [hydrated, mode, settings, rule, setZoneDevice]);
-
   const cooling = zoneDevices.A?.vents ?? false;
   const watering = zoneDevices.B?.water ?? false;
 
