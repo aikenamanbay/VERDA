@@ -4,17 +4,19 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useLanguage } from '@/i18n';
 import { palette } from '@/components/verda-auth';
 
 const tabs = [
   { label: 'Home', route: '/home', icon: require('../../assets/verda/home/imgIconHome.svg') },
   { label: 'Map', route: '/map', icon: require('../../assets/verda/home/imgIconMap.svg') },
-  { label: 'Control', route: '/control', icon: require('../../assets/verda/home/imgIconControl.svg') },
+  { label: 'Control tab', route: '/control', icon: require('../../assets/verda/home/imgIconControl.svg') },
   { label: 'History', route: '/history', icon: require('../../assets/verda/home/imgIconHistory.svg') },
   { label: 'Profile', route: '/profile', icon: require('../../assets/verda/home/imgIconUser.svg') },
 ] as const;
 
 export function VerdaTabs() {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const { frost } = useGlobalSearchParams<{ frost?: string }>();
@@ -51,7 +53,7 @@ export function VerdaTabs() {
             disabled={selected} onPress={() => router.dismissTo(route)}
             style={styles.tab}>
             <Image source={icon} tintColor={selected ? palette.forest : '#5F6D65'} style={styles.icon} />
-            <Text style={[styles.label, selected && styles.selectedLabel]}>{label}</Text>
+            <Text style={[styles.label, selected && styles.selectedLabel]}>{t(label)}</Text>
           </Pressable>
         );
       })}

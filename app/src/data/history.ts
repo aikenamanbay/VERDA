@@ -31,10 +31,9 @@ export async function fetchHistory(greenhouseId: string, period: Period, now = n
 }
 
 const avg = (values: number[]) => (values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10 : null);
-const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** Averages the readings of one zone (or all zones) into fixed time buckets. Empty buckets stay null. */
-export function toPoints(readings: Reading[], zone: ZoneId | 'All', period: Period, now = new Date()): Point[] {
+export function toPoints(readings: Reading[], zone: ZoneId | 'All', period: Period, now = new Date(), locale = 'en-GB'): Point[] {
   const { span, bucket } = periodSpec[period];
   const end = now.getTime();
   const start = end - span;
@@ -51,7 +50,7 @@ export function toPoints(readings: Reading[], zone: ZoneId | 'All', period: Peri
     const at = new Date(start + index * bucket);
     return {
       start: at,
-      label: period === 'Day' ? `${String(at.getHours()).padStart(2, '0')}` : days[at.getDay()],
+      label: period === 'Day' ? `${String(at.getHours()).padStart(2, '0')}` : at.toLocaleDateString(locale, { weekday: 'short' }),
       soil: avg(group.map((r) => r.soilMoisture)),
       air: avg(group.map((r) => r.airTemp)),
       humidity: avg(group.map((r) => r.airHumidity).filter(Number.isFinite)),

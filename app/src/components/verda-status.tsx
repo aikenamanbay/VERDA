@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { palette } from '@/components/verda-auth';
 import { useGreenhouse } from '@/data';
+import { useLanguage } from '@/i18n';
 
 const publicRoutes = ['/', '/login'];
 // What an account without a greenhouse may open: Home explains why it is empty, Profile lets it log out.
@@ -26,6 +27,7 @@ export function AuthGate() {
 }
 
 export function StatusBanners() {
+  const { t } = useLanguage();
   const { online, lastSync, status, banner, dismissBanner } = useGreenhouse();
   // Shown above the tab bar so it never covers a screen's back button or title.
   const insets = useSafeAreaInsets();
@@ -42,26 +44,26 @@ export function StatusBanners() {
         <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.banner, styles.offline]}>
           <Text style={styles.icon}>⚠︎</Text>
           <View style={styles.copy}>
-            <Text style={[styles.title, styles.offlineText]}>No connection to the greenhouse</Text>
+            <Text style={[styles.title, styles.offlineText]}>{t('No connection to the greenhouse')}</Text>
             <Text style={[styles.note, styles.offlineText]}>
-              Readings from {time(lastSync)} may be out of date. Controls are paused until the internet is back.
+              {t('Readings from {time} may be out of date. Controls are paused until the internet is back.', { time: time(lastSync) })}
             </Text>
           </View>
         </View>
       )}
       {showAlert && banner && (
         <View accessibilityRole="alert" style={[styles.banner, banner.severity === 'danger' ? styles.danger : styles.warning]}>
-          <Pressable accessibilityRole="button" accessibilityHint="Opens the zone" style={styles.openArea}
+          <Pressable accessibilityRole="button" accessibilityHint={t('Opens the zone')} style={styles.openArea}
             onPress={() => { dismissBanner(); router.push({ pathname: '/zone/[id]', params: { id: banner.zoneId } }); }}>
             <Image source={banner.kind === 'dry' || banner.kind === 'wet' ? require('../../assets/verda/alerts/dry.png')
               : banner.kind === 'cold' ? require('../../assets/verda/alerts/frost.png') : require('../../assets/verda/alerts/heat.png')}
               style={styles.image} />
             <View style={styles.copy}>
               <Text style={[styles.title, { color: banner.severity === 'danger' ? '#B3261E' : '#7A4B00' }]}>{banner.title}</Text>
-              <Text style={[styles.note, { color: banner.severity === 'danger' ? '#B3261E' : '#7A4B00' }]}>{banner.detail} Tap to open.</Text>
+              <Text style={[styles.note, { color: banner.severity === 'danger' ? '#B3261E' : '#7A4B00' }]}>{banner.detail} {t('Tap to open.')}</Text>
             </View>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss alert" hitSlop={12} onPress={dismissBanner}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Dismiss alert')} hitSlop={12} onPress={dismissBanner}>
             <Text style={styles.close}>✕</Text>
           </Pressable>
         </View>

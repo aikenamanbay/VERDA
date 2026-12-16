@@ -2,6 +2,8 @@
 import { FirebaseError } from 'firebase/app';
 import { signInWithEmailAndPassword, signOut as firebaseSignOut, type User } from 'firebase/auth';
 
+import { translate } from '@/i18n';
+
 import { firebase } from './firebase';
 
 export async function signIn(email: string, password: string): Promise<User> {
@@ -29,16 +31,16 @@ export function signInErrorMessage(error: unknown): string {
       case 'auth/wrong-password':
       case 'auth/user-not-found':
       case 'auth/invalid-email':
-        return 'Wrong email or password. Check both and try again.';
+        return translate('Wrong email or password. Check both and try again.');
       case 'auth/too-many-requests':
-        return 'Too many attempts. Wait a minute and try again.';
+        return translate('Too many attempts. Wait a minute and try again.');
       case 'auth/network-request-failed':
-        return 'No connection to Firebase. Check the internet and try again.';
+        return translate('No connection to Firebase. Check the internet and try again.');
       case 'auth/invalid-api-key':
       case 'auth/api-key-not-valid.-please-pass-a-valid-api-key.':
-        return 'The Firebase API key in .env.local is wrong.';
+        return translate('The Firebase API key in .env.local is wrong.');
     }
-    return `Could not log in (${error.code}).`;
+    return translate('Could not log in ({code}).', { code: error.code });
   }
-  return error instanceof Error ? error.message : 'Could not log in.';
+  return error instanceof Error ? error.message : translate('Could not log in.');
 }

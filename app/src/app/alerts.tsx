@@ -6,7 +6,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { palette, screenSpacing } from '@/components/verda-auth';
-import { ago, formatTemp, localDate, useGreenhouse } from '@/data';
+import { ago, formatTemp, localDate, reasonText, useGreenhouse } from '@/data';
+import { useLanguage, type Translate } from '@/i18n';
 
 const icons = {
   heat: require('../../assets/verda/alerts/heat.png'),
@@ -19,30 +20,31 @@ const icons = {
   check: require('../../assets/verda/alerts/check.png'),
   wind: require('../../assets/verda/alerts/wind.png'),
 };
-const deviceName = (id: string) => id === 'roof-vents' ? 'Roof vents' : id === 'grow-lights' ? 'Grow lights'
-  : id === 'frost-heater' ? 'Frost heater' : id.startsWith('irrigation-') ? `Watering, Zone ${id.slice(11)}` : id;
+const deviceName = (id: string, t: Translate) => id === 'roof-vents' ? t('Roof vents') : id === 'grow-lights' ? t('Grow lights')
+  : id === 'frost-heater' ? t('Frost heater') : id.startsWith('irrigation-') ? t('Watering, Zone {zone}', { zone: id.slice(11) }) : id;
 
 type Row = { key: string; title: string; detail: string; time: string; icon: number; href?: Href };
 
 export default function AlertsScreen() {
+  const { t, locale } = useLanguage();
   const { alerts, activity, forecast, checklist, devices, settings, updatedAt, status } = useGreenhouse();
   const now: Row[] = alerts.map((alert) => ({
-    key: alert.id, title: alert.title, detail: alert.detail, time: updatedAt ? `Reading ${ago(updatedAt)}` : '',
+    key: alert.id, title: alert.title, detail: alert.detail, time: updatedAt ? t('Reading {ago}', { ago: ago(updatedAt, t, locale) }) : '',
     icon: icons[alert.kind], href: { pathname: '/zone/[id]', params: { id: alert.zoneId } },
   }));
   if (forecast && forecast.outdoorLow <= 0 && forecast.forecastDate >= localDate()) {
     const todo = Number(devices['roof-vents']?.isOn ?? false) + Number(!checklist.seedlingsCovered);
-    now.push({ key: 'frost', title: 'Frost tonight', detail: `${formatTemp(forecast.outdoorLow, settings.units)} at ${forecast.lowAt}. ${todo === 0 ? 'You are ready.' : `${todo} ${todo === 1 ? 'thing' : 'things'} to do.`}`,
+    now.push({ key: 'frost', title: t('Frost tonight'), detail: t(todo === 0 ? '{temp} at {time}. You are ready.' : '{temp} at {time}. {n} thing to do.|{temp} at {time}. {n} things to do.', { temp: formatTemp(forecast.outdoorLow, settings.units), time: forecast.lowAt, n: todo }),
       time: forecast.forecastDate, icon: icons.frost, href: { pathname: '/cold-night', params: { from: 'alerts' } } });
   }
   const earlier: Row[] = activity.map((event) => ({
     key: event.id,
-    title: `${deviceName(event.deviceId)} ${event.isOn ? (event.deviceId === 'roof-vents' ? 'opened' : 'on') : (event.deviceId === 'roof-vents' ? 'closed' : 'off')}${event.source === 'auto' ? ' by rule' : ''}`,
-    detail: event.reason, time: event.ts ? ago(event.ts) : 'Sending…', icon: !event.isOn ? icons.check : event.deviceId.startsWith('irrigation-') ? icons.dry : event.deviceId === 'frost-heater' ? icons.heat : icons.wind,
+    title: `${t(event.deviceId === 'roof-vents' ? (event.isOn ? '{device} opened' : '{device} closed') : event.isOn ? '{device} on' : '{device} off', { device: deviceName(event.deviceId, t) })}${event.source === 'auto' ? ` ${t('by rule')}` : ''}`,
+    detail: reasonText(event.reason, t), time: event.ts ? ago(event.ts, t, locale) : t('Sending…'), icon: !event.isOn ? icons.check : event.deviceId.startsWith('irrigation-') ? icons.dry : event.deviceId === 'frost-heater' ? icons.heat : icons.wind,
   }));
   const groups = [
-    { title: 'Now', showChevron: true, alerts: now, empty: status === 'ready' ? 'All readings are inside your limits.' : 'Loading…' },
-    { title: 'Earlier', showChevron: false, alerts: earlier, empty: 'No device activity yet.' },
+    { title: t('Now'), showChevron: true, alerts: now, empty: status === 'ready' ? t('All readings are inside your limits.') : t('Loading…') },
+    { title: t('Earlier'), showChevron: false, alerts: earlier, empty: t('No device activity yet.') },
   ];
 
   return (
@@ -55,13 +57,13 @@ export default function AlertsScreen() {
         </View>
         <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
           <View style={styles.header}>
-            <Pressable accessibilityLabel="Back to Home" accessibilityRole="button"
+            <Pressable accessibilityLabel={t('Back to Home')} accessibilityRole="button"
               onPress={() => router.dismissTo('/home')} style={styles.back}>
               <Image source={require('../../assets/verda/alerts/back.png')} style={styles.smallIcon} />
             </Pressable>
             <View style={styles.headerCopy}>
-              <Text accessibilityRole="header" style={styles.heading}>Alerts</Text>
-              <Text style={[styles.caption, styles.headerText]}>{now.length === 0 ? 'Nothing needs you' : `${now.length} now`}</Text>
+              <Text accessibilityRole="header" style={styles.heading}>{t('Alerts')}</Text>
+              <Text style={[styles.caption, styles.headerText]}>{now.length === 0 ? t('Nothing needs you') : t('{n} now', { n: now.length })}</Text>
             </View>
           </View>
           <View style={styles.sheet}>

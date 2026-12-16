@@ -8,10 +8,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { palette, screenSpacing } from '@/components/verda-auth';
 import { bedArt } from '@/components/verda-beds';
 import { ago, formatTemp, irrigationId, VENTS, useGreenhouse } from '@/data';
+import { useLanguage } from '@/i18n';
 
+const problemStatus = { heat: 'Too hot', cold: 'Too cold', dry: 'Too dry', wet: 'Too wet', humid: 'Air is too humid', airDry: 'Air is too dry' } as const;
 type Pending = { device: 'water' | 'vents'; value: boolean };
 
 export default function ZoneScreen() {
+  const { t, locale } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { zones, devices, alerts, settings, mode, online, setDevice } = useGreenhouse();
   const bed = zones.find((item) => item.id === id);
@@ -27,8 +30,8 @@ export default function ZoneScreen() {
   if (!bed) {
     return (
       <SafeAreaView style={styles.missing}>
-        <Text style={styles.label}>{zones.length ? `Zone ${id} does not exist.` : 'Loading the zone…'}</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/map')}><Text style={styles.label}>Back to map</Text></Pressable>
+        <Text style={styles.label}>{zones.length ? t('Zone {zone} does not exist.', { zone: id }) : t('Loading the zone…')}</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/map')}><Text style={styles.label}>{t('Back to map')}</Text></Pressable>
       </SafeAreaView>
     );
   }
@@ -47,9 +50,11 @@ export default function ZoneScreen() {
     setPending({ device, value });
     try {
       const seconds = await setDevice(deviceId, value);
-      setMessage({ device, value, text: `${device === 'water' ? 'Watering' : 'Roof vents'} ${value ? (device === 'water' ? 'on' : 'open') : (device === 'water' ? 'off' : 'closed')} ✓ Confirmed in ${seconds} s` });
+      setMessage({ device, value, text: t(device === 'water'
+        ? (value ? 'Watering on ✓ Confirmed in {n} s' : 'Watering off ✓ Confirmed in {n} s')
+        : (value ? 'Roof vents open ✓ Confirmed in {n} s' : 'Roof vents closed ✓ Confirmed in {n} s'), { n: seconds }) });
     } catch (cause) {
-      setMessage({ text: cause instanceof Error ? cause.message : 'The command failed.' });
+      setMessage({ text: cause instanceof Error ? cause.message : t('The command failed.') });
     } finally {
       setPending(null);
     }
@@ -57,22 +62,22 @@ export default function ZoneScreen() {
 
   const message = result && (!result.device || (result.device === 'water' ? watering : cooling) === result.value) ? result.text : null;
   const status = pending
-    ? (pending.device === 'water' ? (pending.value ? 'Starting' : 'Stopping') : (pending.value ? 'Opening' : 'Closing'))
-    : zoneAlerts.length === 0 ? (watering ? 'Watering' : 'All good')
-    : zoneAlerts.some((alert) => alert.kind === 'heat') ? (cooling ? 'Cooling down' : 'Too hot')
-    : zoneAlerts.some((alert) => alert.kind === 'dry') ? (watering ? 'Watering' : 'Too dry')
-    : zoneAlerts[0].title.replace(`Zone ${bed.id} `, '').replace(/^is /, '').replace(/^./, (c) => c.toUpperCase());
+    ? (pending.device === 'water' ? (pending.value ? t('Starting') : t('Stopping')) : (pending.value ? t('Opening') : t('Closing')))
+    : zoneAlerts.length === 0 ? (watering ? t('Watering') : t('All good'))
+    : zoneAlerts.some((alert) => alert.kind === 'heat') ? (cooling ? t('Cooling down') : t('Too hot'))
+    : zoneAlerts.some((alert) => alert.kind === 'dry') ? (watering ? t('Watering') : t('Too dry'))
+    : t(problemStatus[zoneAlerts[0].kind]);
   const controlsLocked = !online || auto;
-  const lockNote = !online ? 'Offline. Controls are paused' : 'Auto mode runs this. Switch to Manual in Control';
-  const waterNote = pending?.device === 'water' ? 'Sending…' : !waterDevice ? 'No watering valve in this bed'
-    : watering ? (waterDevice.runUntil ? `On until ${waterDevice.runUntil.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}${waterDevice.source === 'auto' ? ' · by rule' : ''}` : 'On')
-    : 'Off. Tap to water';
-  const ventNote = pending?.device === 'vents' ? 'Sending…' : cooling ? `Open${ventDevice?.source === 'auto' ? ' · by rule' : ''}` : 'Closed. Tap to open';
+  const lockNote = !online ? t('Offline. Controls are paused') : t('Auto mode runs this. Switch to Manual in Control');
+  const waterNote = pending?.device === 'water' ? t('Sending…') : !waterDevice ? t('No watering valve in this bed')
+    : watering ? (waterDevice.runUntil ? `${t('On until {time}', { time: waterDevice.runUntil.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) })}${waterDevice.source === 'auto' ? ` · ${t('by rule')}` : ''}` : t('On'))
+    : t('Off. Tap to water');
+  const ventNote = pending?.device === 'vents' ? t('Sending…') : cooling ? `${t('Open')}${ventDevice?.source === 'auto' ? ` · ${t('by rule')}` : ''}` : t('Closed. Tap to open');
   const metrics = [
-    { label: 'Air', value: formatTemp(bed.airTemp, unit), color: '#F4B0BF', icon: require('../../../assets/verda/home/imgIconTemp.svg') },
-    { label: 'Soil', value: `${bed.soilMoisture}%`, color: '#DCD2FA', icon: require('../../../assets/verda/home/imgIconSprout.svg') },
-    { label: 'Humidity', value: `${bed.airHumidity}%`, color: '#BAD5F6', icon: require('../../../assets/verda/home/imgIconDrop1.svg') },
-    { label: 'Light, klx', value: bed.light, color: '#FFDA72', icon: require('../../../assets/verda/home/imgIconSun.svg') },
+    { label: t('Air'), value: formatTemp(bed.airTemp, unit), color: '#F4B0BF', icon: require('../../../assets/verda/home/imgIconTemp.svg') },
+    { label: t('Soil'), value: `${bed.soilMoisture}%`, color: '#DCD2FA', icon: require('../../../assets/verda/home/imgIconSprout.svg') },
+    { label: t('Humidity'), value: `${bed.airHumidity}%`, color: '#BAD5F6', icon: require('../../../assets/verda/home/imgIconDrop1.svg') },
+    { label: t('Light, klx'), value: bed.light, color: '#FFDA72', icon: require('../../../assets/verda/home/imgIconSun.svg') },
   ];
 
   return (
@@ -82,32 +87,32 @@ export default function ZoneScreen() {
       <SafeAreaView edges={['top', 'left', 'right']}>
         <View style={styles.hero}>
           <View style={styles.header}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.canGoBack() ? router.back() : router.replace('/map')} style={styles.back}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Back')} onPress={() => router.canGoBack() ? router.back() : router.replace('/map')} style={styles.back}>
               <Image source={require('../../../assets/verda/alerts/back.png')} style={styles.icon20} />
             </Pressable>
             <View>
-              <Text style={styles.title}>Zone {bed.id}</Text>
-              <Text style={styles.lightText}>{bed.crop} · {bed.plantCount} plants</Text>
+              <Text style={styles.title}>{t('Zone {zone}', { zone: bed.id })}</Text>
+              <Text style={styles.lightText}>{t('{crop} · {n} plant|{crop} · {n} plants', { crop: t(bed.crop), n: bed.plantCount })}</Text>
             </View>
           </View>
           <Text accessibilityRole="header" style={styles.status}>{status}</Text>
-          <Text style={styles.lightText}>{online ? `Updated ${ago(bed.updatedAt)}` : `Offline · last reading ${ago(bed.updatedAt)}`}</Text>
+          <Text style={styles.lightText}>{online ? t('Updated {ago}', { ago: ago(bed.updatedAt, t, locale) }) : t('Offline · last reading {ago}', { ago: ago(bed.updatedAt, t, locale) })}</Text>
           {zoneAlerts.map((alert) => <Text key={alert.id} style={styles.lightText}>{alert.detail}</Text>)}
         </View>
         <View style={styles.sheet}>
           <View style={styles.devices}>
             <View style={styles.device}>
               <View style={styles.deviceIcon}><Image source={require('../../../assets/verda/home/imgIconDrop1.svg')} style={styles.icon20} /></View>
-              <View style={styles.deviceCopy}><Text style={styles.label}>Watering</Text>
+              <View style={styles.deviceCopy}><Text style={styles.label}>{t('Watering')}</Text>
                 <Text style={styles.note}>{waterNote}</Text></View>
-              <Switch accessibilityLabel="Watering" disabled={!!pending || controlsLocked || !waterDevice} value={watering}
+              <Switch accessibilityLabel={t('Watering')} disabled={!!pending || controlsLocked || !waterDevice} value={watering}
                 onValueChange={(value) => toggle('water', value)} trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
             </View>
             <View style={[styles.device, styles.separator]}>
               <Image source={require('../../../assets/verda/zones/wind.png')} style={styles.deviceIcon} />
-              <View style={styles.deviceCopy}><Text style={styles.label}>Roof vents</Text>
+              <View style={styles.deviceCopy}><Text style={styles.label}>{t('Roof vents')}</Text>
                 <Text style={styles.note}>{ventNote}</Text></View>
-              <Switch accessibilityLabel="Roof vents" disabled={!!pending || controlsLocked || !ventDevice} value={cooling}
+              <Switch accessibilityLabel={t('Roof vents')} disabled={!!pending || controlsLocked || !ventDevice} value={cooling}
                 onValueChange={(value) => toggle('vents', value)} trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
             </View>
           </View>

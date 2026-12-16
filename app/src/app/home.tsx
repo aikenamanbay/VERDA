@@ -7,9 +7,15 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { authText, palette, screenSpacing } from '@/components/verda-auth';
 import { ago, formatTemp, localDate, useGreenhouse, type Alert, type Zone } from '@/data';
+import { useLanguage, type Translate } from '@/i18n';
 
-const formatTime = (date: Date) =>
-  date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// The date is shown only when the data is not from today.
+const formatTime = (date: Date, locale: string) => {
+  const time = { hour: '2-digit', minute: '2-digit' } as const;
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString(locale, time)
+    : date.toLocaleString(locale, { day: 'numeric', month: 'short', ...time });
+};
 
 const issueStyle = {
   danger: { background: '#FDE7E4', color: '#B3261E', icon: require('../../assets/verda/home/imgIconTemp1.svg'), arrow: require('../../assets/verda/home/imgIconRight.svg') },
@@ -20,31 +26,32 @@ const average = (zones: Zone[], key: 'airTemp' | 'airHumidity' | 'soilMoisture' 
   Math.round((zones.reduce((sum, zone) => sum + zone[key], 0) / zones.length) * 10) / 10;
 
 /** "In range" only when every bed is inside its crop limits for this reading. */
-function rangeNote(alerts: Alert[], kinds: Alert['kind'][]) {
+function rangeNote(alerts: Alert[], kinds: Alert['kind'][], t: Translate) {
   const zones = [...new Set(alerts.filter((alert) => kinds.includes(alert.kind)).map((alert) => alert.zoneId))];
-  return zones.length === 0 ? 'All beds in range' : `Out of range: ${zones.join(', ')}`;
+  return zones.length === 0 ? t('All beds in range') : t('Out of range: {zones}', { zones: zones.join(', ') });
 }
 
 export default function HomeScreen() {
+  const { t, locale } = useLanguage();
   const insets = useSafeAreaInsets();
   const { status, error, zones, alerts, mode, settings, online, updatedAt, lastSync, forecast, checklist, devices, greenhouseName } = useGreenhouse();
   const ready = status === 'ready' && zones.length > 0;
   const bedCount = zones.length || 6;
   const bedsWithIssues = new Set(alerts.map((alert) => alert.zoneId)).size;
-  const title = !ready ? (status === 'loading' ? 'Loading…' : 'No live data')
-    : !online ? 'Offline'
-    : bedsWithIssues === 0 ? 'Everything is fine' : bedsWithIssues === 1 ? '1 bed needs you' : `${bedsWithIssues} beds need you`;
-  const lastUpdateLabel = status === 'loading' ? 'Loading from Firebase…'
-    : status === 'noGreenhouse' ? 'Nothing to show'
-    : !ready ? 'No live data'
-    : !online ? `Last data ${lastSync ? formatTime(lastSync) : '—'}`
-    : updatedAt ? `Updated ${formatTime(updatedAt)} · ${ago(updatedAt)}` : 'Live';
+  const title = !ready ? (status === 'loading' ? t('Loading…') : t('No live data'))
+    : !online ? t('Offline')
+    : bedsWithIssues === 0 ? t('Everything is fine') : t('{n} bed needs you|{n} beds need you', { n: bedsWithIssues });
+  const lastUpdateLabel = status === 'loading' ? t('Loading from Firebase…')
+    : status === 'noGreenhouse' ? t('Nothing to show')
+    : !ready ? t('No live data')
+    : !online ? t('Last data {time}', { time: lastSync ? formatTime(lastSync, locale) : '—' })
+    : updatedAt ? t('Updated {time}', { time: `${formatTime(updatedAt, locale)} · ${ago(updatedAt, t, locale)}` }) : t('Live');
   const unit = settings.units;
   const metrics = [
-    { label: 'Air temperature', value: ready ? formatTemp(average(zones, 'airTemp'), unit) : '—', note: ready ? rangeNote(alerts, ['heat', 'cold']) : '', icon: require('../../assets/verda/home/imgIconTemp.svg') },
-    { label: 'Air humidity', value: ready ? `${average(zones, 'airHumidity')}%` : '—', note: ready ? rangeNote(alerts, ['humid', 'airDry']) : '', icon: require('../../assets/verda/home/imgIconDrop1.svg') },
-    { label: 'Soil moisture', value: ready ? `${average(zones, 'soilMoisture')}%` : '—', note: ready ? rangeNote(alerts, ['dry', 'wet']) : '', icon: require('../../assets/verda/home/imgIconSprout.svg') },
-    { label: 'Light', value: ready ? `${average(zones, 'light')} klx` : '—', note: ready ? `Average of ${bedCount} beds` : '', icon: require('../../assets/verda/home/imgIconSun.svg') },
+    { label: t('Air temperature'), value: ready ? formatTemp(average(zones, 'airTemp'), unit) : '—', note: ready ? rangeNote(alerts, ['heat', 'cold'], t) : '', icon: require('../../assets/verda/home/imgIconTemp.svg') },
+    { label: t('Air humidity'), value: ready ? `${average(zones, 'airHumidity')}%` : '—', note: ready ? rangeNote(alerts, ['humid', 'airDry'], t) : '', icon: require('../../assets/verda/home/imgIconDrop1.svg') },
+    { label: t('Soil moisture'), value: ready ? `${average(zones, 'soilMoisture')}%` : '—', note: ready ? rangeNote(alerts, ['dry', 'wet'], t) : '', icon: require('../../assets/verda/home/imgIconSprout.svg') },
+    { label: t('Light'), value: ready ? t('{value} klx', { value: average(zones, 'light') }) : '—', note: ready ? t('Average of {n} bed|Average of {n} beds', { n: bedCount }) : '', icon: require('../../assets/verda/home/imgIconSun.svg') },
   ];
   const frostTonight = forecast && forecast.outdoorLow <= 0 && forecast.forecastDate >= localDate();
   const ventsOpen = devices['roof-vents']?.isOn ?? false;
@@ -64,9 +71,9 @@ export default function HomeScreen() {
             <View style={styles.header}>
               <View style={styles.heading}>
                 <Text style={styles.greenhouse}>{greenhouseName}</Text>
-                <Text style={styles.lightCaption}>{status === 'noGreenhouse' ? 'This account owns no greenhouse' : `${bedCount} beds · Almaty dacha`}</Text>
+                <Text style={styles.lightCaption}>{status === 'noGreenhouse' ? t('This account owns no greenhouse') : t('{n} bed · Almaty dacha|{n} beds · Almaty dacha', { n: bedCount })}</Text>
               </View>
-              <Pressable accessibilityLabel="Alerts" accessibilityRole="button" onPress={() => router.push('/alerts')} style={styles.bell}>
+              <Pressable accessibilityLabel={t('Alerts')} accessibilityRole="button" onPress={() => router.push('/alerts')} style={styles.bell}>
                 <Image source={require('../../assets/verda/home/imgIconBell.svg')} style={styles.icon20} />
               </Pressable>
             </View>
@@ -75,10 +82,10 @@ export default function HomeScreen() {
               <View style={styles.statusDetails}>
                 <Image source={require('../../assets/verda/home/imgEllipse.svg')} style={styles.dot} tintColor={online ? undefined : '#9AA59F'} />
                 <Text style={styles.lightCaption}>{lastUpdateLabel}</Text>
-                {ready && <Text style={[styles.caption, styles.mode]}>{mode === 'auto' ? 'Auto' : 'Manual'}</Text>}
+                {ready && <Text style={[styles.caption, styles.mode]}>{mode === 'auto' ? t('Auto') : t('Manual')}</Text>}
                 {status === 'loading'
                   ? <ActivityIndicator size="small" color={palette.white} />
-                  : ready && <Text style={[styles.caption, styles.refresh, styles.refreshText, !online && styles.offlinePill]}>{online ? 'Live' : 'Offline'}</Text>}
+                  : ready && <Text style={[styles.caption, styles.refresh, styles.refreshText, !online && styles.offlinePill]}>{online ? t('Live') : t('Offline')}</Text>}
               </View>
             </View>
           </View>
@@ -86,9 +93,9 @@ export default function HomeScreen() {
             {(status === 'error' || status === 'noGreenhouse') && (
               <View accessibilityRole="alert" style={[styles.issue, styles.loadError]}>
                 <View style={styles.issueCopy}>
-                  <Text style={[styles.body, styles.loadErrorText]}>{status === 'noGreenhouse' ? 'No access to this greenhouse' : 'Could not load live readings'}</Text>
+                  <Text style={[styles.body, styles.loadErrorText]}>{status === 'noGreenhouse' ? t('No access to this greenhouse') : t('Could not load live readings')}</Text>
                   <Text style={[styles.caption, styles.loadErrorText]}>
-                    {status === 'noGreenhouse' ? 'Each greenhouse is visible only to its owner. Log in with the owner account.' : error}
+                    {status === 'noGreenhouse' ? t('Each greenhouse is visible only to its owner. Log in with the owner account.') : error}
                   </Text>
                 </View>
               </View>
@@ -109,15 +116,15 @@ export default function HomeScreen() {
             })}
             {alerts.length > shownIssues.length && (
               <Pressable accessibilityRole="button" onPress={() => router.push('/alerts')} style={[styles.issue, styles.more]}>
-                <Text style={[styles.body, styles.frostText]}>{alerts.length - shownIssues.length} more alerts</Text>
+                <Text style={[styles.body, styles.frostText]}>{t('{n} more alert|{n} more alerts', { n: alerts.length - shownIssues.length })}</Text>
               </Pressable>
             )}
             {frostTonight && forecast && (
               <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/cold-night', params: { from: 'home' } })} style={[styles.issue, styles.frost]}>
                 <Image source={require('../../assets/verda/home/frost-symbol.png')} style={styles.icon22} />
                 <View style={styles.issueCopy}>
-                  <Text style={[styles.body, styles.frostText]}>Frost tonight, {formatTemp(forecast.outdoorLow, unit)} at {forecast.lowAt}</Text>
-                  <Text style={[styles.caption, styles.frostText]}>{todo === 0 ? 'Ready for tonight. You can leave now' : `${todo} ${todo === 1 ? 'thing' : 'things'} to do before you leave`}</Text>
+                  <Text style={[styles.body, styles.frostText]}>{t('Frost tonight, {temp} at {time}', { temp: formatTemp(forecast.outdoorLow, unit), time: forecast.lowAt })}</Text>
+                  <Text style={[styles.caption, styles.frostText]}>{todo === 0 ? t('Ready for tonight. You can leave now') : t('{n} thing to do before you leave|{n} things to do before you leave', { n: todo })}</Text>
                 </View>
                 <Image source={require('../../assets/verda/home/frost-chevron.png')} style={styles.icon20} />
               </Pressable>

@@ -56,6 +56,7 @@ The Week 2 documentation lists the remaining prototype fixes before the defense.
 - [design/week2-review/](design/week2-review/) contains the current architecture diagram.
 - [app/](app/) is the Expo app. Screens live in `app/src/app/`, shared UI in `app/src/components/`.
 - [app/src/data/](app/src/data/) is the data layer: Firebase setup (`firebase.ts`), sign-in (`auth.ts`), live listeners and device commands (`live.tsx`), history (`history.ts`) and the rules and limits (`model.ts`). Screens import from `@/data` only.
+- [app/src/i18n/](app/src/i18n/) holds every text in English, Russian and Kazakh (`strings.ts`). The language is chosen on the first screen or in **Profile → Language** and is kept on the phone; English is the default.
 - [firebase/firestore.rules](firebase/firestore.rules) is the copy of the published Firestore security rules.
 - [tools/sensor-simulator/](tools/sensor-simulator/) holds the sensor simulator (`simulate.mjs`), the test-data seed (`seed.mjs`) and the demo helper (`demo.mjs`).
 - [docs/week6/](docs/week6/) holds the final presentation, the [defense notes](docs/week6/defense.md), the demo video script and app screenshots.

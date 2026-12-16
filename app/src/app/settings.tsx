@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-nati
 
 import { Button, palette } from '@/components/verda-auth';
 import { fromDisplayTemp, toDisplayTemp, useGreenhouse, type Crop, type Limits as SavedLimits, type Settings } from '@/data';
+import { useLanguage } from '@/i18n';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
 
 const crops = ['Tomato', 'Cucumber', 'Lettuce'] as const;
@@ -21,13 +22,14 @@ function ScheduleRange({ label, value, onChange }: {
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useLanguage();
   const [start, end = ''] = value.split(' to ');
   return (
     <View style={styles.scheduleRange}>
-      <TextInput accessibilityLabel={`${label}, start time`} style={styles.scheduleTime}
+      <TextInput accessibilityLabel={t('{label}, start time', { label })} style={styles.scheduleTime}
         value={start} onChangeText={(time) => onChange(`${time} to ${end}`)} maxLength={5} />
-      <Text style={ui.note}>to</Text>
-      <TextInput accessibilityLabel={`${label}, end time`} style={styles.scheduleTime}
+      <Text style={ui.note}>{t('to')}</Text>
+      <TextInput accessibilityLabel={t('{label}, end time', { label })} style={styles.scheduleTime}
         value={end} onChangeText={(time) => onChange(`${start} to ${time}`)} maxLength={5} />
     </View>
   );
@@ -67,6 +69,7 @@ function convertProfile(profile: Limits, to: Unit): Limits {
 }
 
 export default function SettingsScreen() {
+  const { t } = useLanguage();
   const { settings, saveSettings } = useGreenhouse();
   const [crop, setCrop] = useState<Crop>('Cucumber');
   const [profiles, setProfiles] = useState(() => Object.fromEntries(
@@ -76,6 +79,7 @@ export default function SettingsScreen() {
   const [quiet, setQuiet] = useState(settings.schedule.noWatering);
   const [unit, setUnit] = useState<Unit>(settings.units);
   const [message, setMessage] = useState('');
+  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [waterBelow, setWaterBelow] = useState(String(settings.rules.soilMoistureBelow));
   const current = profiles[crop];
@@ -121,46 +125,48 @@ export default function SettingsScreen() {
       rules: { ...settings.rules, soilMoistureBelow: waterBelow.trim() === '' ? NaN : Number(waterBelow) },
     };
     setBusy(true);
+    setSaved(false);
     try {
       // saveSettings validates first; a rejected value (for example −50%) is never written,
       // so the automation keeps using the previous limits.
       await saveSettings(next);
-      setMessage('New limits are live');
+      setSaved(true);
+      setMessage(t('New limits are live'));
     } catch (cause) {
-      setMessage(`${cause instanceof Error ? cause.message : 'Could not save.'} Nothing was changed.`);
+      setMessage(`${cause instanceof Error ? cause.message : t('Could not save.')} ${t('Nothing was changed.')}`);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <VerdaSheet title="Settings" subtitle="Limits, schedule and units"
+    <VerdaSheet title={t('Settings')} subtitle={t('Limits, schedule and units')}
       onBack={() => router.canGoBack() ? router.back() : router.replace('/profile')}>
-      <Segments items={crops} value={crop} onChange={(next) => { setCrop(next); setMessage(''); }} />
-      <Segments items={otherCrops} value={crop} onChange={(next) => { setCrop(next); setMessage(''); }} />
+      <Segments items={crops} labels={(item) => t(item)} value={crop} onChange={(next) => { setCrop(next); setMessage(''); }} />
+      <Segments items={otherCrops} labels={(item) => t(item)} value={crop} onChange={(next) => { setCrop(next); setMessage(''); }} />
       <View style={ui.card}>
         {limits.map((item, index) => (
           <View key={item.key} style={[ui.row, index > 0 && ui.divider]}>
-            <Text style={[ui.title, ui.copy]}>{item.label}</Text>
+            <Text style={[ui.title, ui.copy]}>{t(item.label)}</Text>
             <View style={[styles.limits, 'end' in item && styles.range]}>
-              {numberField(item.key, 'end' in item ? `${item.label}, minimum` : item.label)}
+              {numberField(item.key, 'end' in item ? t('{label}, minimum', { label: t(item.label) }) : t(item.label))}
               {'end' in item && <>
-                <Text style={ui.note}>to</Text>
-                {numberField(item.end, `${item.label}, maximum`)}
+                <Text style={ui.note}>{t('to')}</Text>
+                {numberField(item.end, t('{label}, maximum', { label: t(item.label) }))}
               </>}
             </View>
           </View>
         ))}
       </View>
-      <Text style={ui.heading}>Automatic watering</Text>
+      <Text style={ui.heading}>{t('Automatic watering')}</Text>
       <View style={ui.card}>
         <View style={ui.row}>
           <View style={ui.copy}>
-            <Text style={ui.title}>Water when soil is below</Text>
-            <Text style={ui.note}>Zones {settings.rules.zoneIds.join(', ')} · {settings.rules.waterMinutes} min per run</Text>
+            <Text style={ui.title}>{t('Water when soil is below')}</Text>
+            <Text style={ui.note}>{t('Zones {zones} · {minutes} min per run', { zones: settings.rules.zoneIds.join(', '), minutes: settings.rules.waterMinutes })}</Text>
           </View>
           <View style={styles.numberField}>
-            <TextInput accessibilityLabel="Water when soil is below" value={waterBelow} keyboardType="numbers-and-punctuation" maxLength={4}
+            <TextInput accessibilityLabel={t('Water when soil is below')} value={waterBelow} keyboardType="numbers-and-punctuation" maxLength={4}
               onChangeText={(value) => { if (/^-?\d*$/.test(value)) { setWaterBelow(value); setMessage(''); } }} style={styles.number} />
             <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <TextInput editable={false} value="%" style={[styles.number, styles.numberUnit]} />
@@ -168,19 +174,19 @@ export default function SettingsScreen() {
           </View>
         </View>
       </View>
-      <Text style={ui.heading}>Schedule</Text>
+      <Text style={ui.heading}>{t('Schedule')}</Text>
       <View style={ui.card}>
-        <View style={ui.row}><Text style={[ui.title, ui.copy]}>Grow lights</Text>
-          <ScheduleRange label="Grow lights" value={lights} onChange={setLights} />
+        <View style={ui.row}><Text style={[ui.title, ui.copy]}>{t('Grow lights')}</Text>
+          <ScheduleRange label={t('Grow lights')} value={lights} onChange={setLights} />
         </View>
-        <View style={[ui.row, ui.divider]}><Text style={[ui.title, ui.copy]}>No watering</Text>
-          <ScheduleRange label="No watering" value={quiet} onChange={setQuiet} />
+        <View style={[ui.row, ui.divider]}><Text style={[ui.title, ui.copy]}>{t('No watering')}</Text>
+          <ScheduleRange label={t('No watering')} value={quiet} onChange={setQuiet} />
         </View>
       </View>
-      <Text style={ui.heading}>Units</Text>
-      <Segments items={units} value={unit} onChange={changeUnit} />
-      {message !== '' && <Text accessibilityRole="alert" style={[ui.title, message !== 'New limits are live' && styles.error]}>{message}</Text>}
-      {busy ? <ActivityIndicator color={palette.green} /> : <Button label="Save settings" onPress={save} />}
+      <Text style={ui.heading}>{t('Units')}</Text>
+      <Segments items={units} labels={(item) => t(item)} value={unit} onChange={changeUnit} />
+      {message !== '' && <Text accessibilityRole="alert" style={[ui.title, !saved && styles.error]}>{message}</Text>}
+      {busy ? <ActivityIndicator color={palette.green} /> : <Button label={t('Save settings')} onPress={save} />}
     </VerdaSheet>
   );
 }
