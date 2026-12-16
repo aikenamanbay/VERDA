@@ -57,7 +57,7 @@ The Week 2 documentation lists the remaining prototype fixes before the defense.
 - [docs/](docs/) contains the Week 1 charter, Week 2 documents, [Week 4 demo checklist](docs/week4-demo-checklist.md), [Week 4–6 implementation status](docs/week4-6-implementation.md), and [final defense presentation outline](docs/final-defense-presentation.md), and [demo video script](docs/demo-video-script.md).
 - [design/week2-review/](design/week2-review/) contains the current architecture diagram.
 - [app/](app/) is the Expo app. Screens live in `app/src/app/`, shared UI in `app/src/components/`.
-- [app/src/data/](app/src/data/) is the data layer: Firebase setup (`firebase.ts`), sign-in (`auth.ts`), Firestore reads (`greenhouse.ts`) and the Home hook (`use-home-summary.ts`). Screens import from `@/data` only.
+- [app/src/data/](app/src/data/) is the data layer: Firebase setup, authentication, Firestore readings, owner-scoped settings/devices/alerts/history (`greenhouse-cloud.ts`), and the Home hook. Screens import from `@/data` only.
 - [firebase/firestore.rules](firebase/firestore.rules) is the reference copy of the Firestore read rules.
 
 ## Run the app (Week 3)
