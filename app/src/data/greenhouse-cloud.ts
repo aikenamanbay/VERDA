@@ -71,6 +71,19 @@ export async function saveDeviceState(zoneId: string, device: string, enabled: b
   }, { merge: true });
 }
 
+export async function fetchDeviceStates(): Promise<Record<string, { zoneId: string; device: string; enabled: boolean }>> {
+  const { db } = await ownerDb();
+  const snapshot = await getDocs(collection(db, 'greenhouses', greenhouseId, 'devices'));
+  return Object.fromEntries(snapshot.docs.map((item) => {
+    const data = item.data();
+    return [item.id, {
+      zoneId: String(data.zoneId ?? ''),
+      device: String(data.device ?? ''),
+      enabled: data.enabled === true,
+    }];
+  }));
+}
+
 export async function fetchGreenhouseAlerts(): Promise<GreenhouseAlert[]> {
   const { db } = await ownerDb();
   const alertsQuery = query(
