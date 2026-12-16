@@ -88,7 +88,7 @@ export default function HistoryScreen() {
     }
   }, [period, zone]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
   const series = useMemo(() => buildSeries(points, period), [points, period]);
   const labels = series.map((item) => chartLabel(item.date, period));
   const soil = series.map((item) => item.soil);
