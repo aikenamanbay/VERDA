@@ -2,4 +2,17 @@
 export { firebaseConfigError, greenhouseId } from './firebase';
 export { currentUser, signIn, signInErrorMessage, signOut } from './auth';
 export { fetchHomeSummary, fetchZones, readErrorMessage, type HomeSummary, type Zone } from './greenhouse';
+export {
+  cloudErrorMessage,
+  fetchGreenhouseAlerts,
+  fetchGreenhouseHistory,
+  fetchGreenhouseSettings,
+  markGreenhouseAlertRead,
+  runGreenhouseAutomation,
+  saveDeviceState,
+  saveGreenhouseSettings,
+  type GreenhouseAlert,
+  type GreenhouseLimits,
+  type HistoryPoint,
+} from './greenhouse-cloud';
 export { useHomeSummary } from './use-home-summary';
