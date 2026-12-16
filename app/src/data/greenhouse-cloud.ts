@@ -172,3 +172,23 @@ export function cloudErrorMessage(error: unknown): string {
     : 'Firebase request failed (' + error.code + ').';
   return error instanceof Error ? error.message : 'Could not complete the Firebase request.';
 }
+
+export type ColdNightForecast = { temperature: number; time: Date; source: 'Open-Meteo' };
+
+export async function fetchColdNightForecast(): Promise<ColdNightForecast> {
+  const url = 'https://api.open-meteo.com/v1/forecast?latitude=43.2389&longitude=76.8897&hourly=temperature_2m&forecast_days=2&timezone=Asia%2FAlmaty';
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Weather forecast is temporarily unavailable.');
+  const payload = await response.json() as {
+    hourly?: { time?: string[]; temperature_2m?: number[] };
+  };
+  const times = payload.hourly?.time ?? [];
+  const temperatures = payload.hourly?.temperature_2m ?? [];
+  const now = Date.now();
+  const future = times.map((time, index) => ({ time: new Date(time), temperature: temperatures[index] }))
+    .filter((item) => Number.isFinite(item.temperature) && item.time.getTime() >= now
+      && item.time.getTime() <= now + 24 * 60 * 60 * 1000);
+  if (!future.length) throw new Error('No hourly forecast is available for the next 24 hours.');
+  const coldest = future.reduce((lowest, item) => item.temperature < lowest.temperature ? item : lowest);
+  return { ...coldest, source: 'Open-Meteo' };
+}
