@@ -26,7 +26,7 @@ This document records what is present in the repository and what still needs a r
 1. Enter an incorrect password and show the error.
 2. Sign in with the test account and show Home.
 3. Change one zone reading in the Firestore Console and refresh Home.
-4. Switch a device in the app and explain that the current repository demonstrates the UI state locally; verify any Firestore command write only after a real command service is added.
+4. Switch a device in the app, open the Firestore devices collection, and show the saved virtual device-state document. Explain that the sensor simulator applies the virtual state on its next scheduled run.
 
 ## Week 5 — M4 Automation, M5 Alerts, M6 History, M7 Settings, M8 Offline
 
