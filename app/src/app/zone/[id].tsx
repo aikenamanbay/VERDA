@@ -32,7 +32,6 @@ export default function ZoneScreen() {
   useEffect(() => {
     if (!pending || !bed) return;
     let active = true;
-    setCommandError('');
     saveDeviceState(bed.id, pending.device === 'water' ? 'watering' : 'vents', pending.value)
       .then(() => {
         if (active) setZoneDevice(bed.id, pending.device, pending.value);
@@ -87,14 +86,14 @@ export default function ZoneScreen() {
               <View style={styles.deviceCopy}><Text style={styles.label}>Watering</Text>
                 <Text style={styles.note}>{pending?.device === 'water' ? 'Sending…' : watering ? 'On ✓ Confirmed in 1 s' : 'Off. Tap to water'}</Text></View>
               <Switch accessibilityLabel="Watering" disabled={!!pending} value={watering}
-                onValueChange={(value) => setPending({ device: 'water', value })} trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
+                onValueChange={(value) => { setCommandError(''); setPending({ device: 'water', value }); }} trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
             </View>
             <View style={[styles.device, styles.separator]}>
               <Image source={require('../../../assets/verda/zones/wind.png')} style={styles.deviceIcon} />
               <View style={styles.deviceCopy}><Text style={styles.label}>Roof vents</Text>
                 <Text style={styles.note}>{pending?.device === 'vents' ? 'Sending…' : cooling ? 'Open ✓ Confirmed in 2 s' : 'Closed. Tap to open'}</Text></View>
               <Switch accessibilityLabel="Roof vents" disabled={!!pending} value={cooling}
-                onValueChange={(value) => setPending({ device: 'vents', value })} trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
+                onValueChange={(value) => { setCommandError(''); setPending({ device: 'vents', value }); }} trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
             </View>
           </View>
           <View style={styles.metrics}>
