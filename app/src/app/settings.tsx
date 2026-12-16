@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, palette } from '@/components/verda-auth';
-import { defaultLimits as defaults, useVerdaDemo, type Crop } from '@/components/verda-demo';
+import { defaultLimits as defaults, useVerdaDemo, type Crop, type ZoneId } from '@/components/verda-demo';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
 import { cloudErrorMessage, fetchGreenhouseSettings, saveGreenhouseSettings } from '@/data';
 
@@ -77,7 +77,7 @@ export default function SettingsScreen() {
       if (saved.lights) setLights(saved.lights);
       if (saved.quiet) setQuiet(saved.quiet);
       if (saved.unit) setUnit(saved.unit);
-      if (saved.watering) setRule(saved.watering);
+      if (saved.watering) setRule({ ...saved.watering, zones: saved.watering.zones as ZoneId[] });
     }).catch((cause) => {
       if (active) setMessage(cloudErrorMessage(cause));
     });
