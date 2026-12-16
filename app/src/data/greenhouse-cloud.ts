@@ -1,7 +1,7 @@
 import { FirebaseError } from 'firebase/app';
 import {
   collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp,
-  setDoc, Timestamp, updateDoc, where,
+  setDoc, Timestamp, updateDoc,
 } from 'firebase/firestore';
 
 import { currentUser } from './auth';
