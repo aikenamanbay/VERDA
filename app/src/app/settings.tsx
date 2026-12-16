@@ -132,7 +132,7 @@ export default function SettingsScreen() {
       const [start, end] = value.split(' to ');
       return !!start && !!end && validTime(start) && validTime(end) && start !== end;
     };
-    if (Object.values(profiles).some((profile) => !validRange(profile.airMin, profile.airMax, temperatureBounds) ||
+    if (Object.values(profiles).some((profile) => !profile || !validRange(profile.airMin, profile.airMax, temperatureBounds) ||
       !validRange(profile.humidityMin, profile.humidityMax, [0, 100]) ||
       !validRange(profile.soilMin, profile.soilMax, [0, 100])) ||
       !validSchedule(lights) || !validSchedule(quiet)) {
@@ -146,6 +146,7 @@ export default function SettingsScreen() {
         if (profile) canonical[key] = convertProfile(profile, 'Celsius');
       }
     }
+    canonical.Cucumber = canonical.Cucumber ?? defaults;
     const nextRule = { ...rule, threshold: Number(canonical.Cucumber.soilMin) };
     setSaving(true);
     setMessage('');
