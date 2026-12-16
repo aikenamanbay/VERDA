@@ -2,14 +2,16 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
-import { DemoProvider } from '@/components/verda-demo';
+import { AuthGate, StatusBanners } from '@/components/verda-status';
 import { VerdaTabs } from '@/components/verda-tabs';
+import { GreenhouseProvider } from '@/data';
 
 export default function RootLayout() {
   const [ready, error] = useFonts({ Onest: require('../../assets/verda/Onest.ttf') });
   if (!ready && !error) return null;
   return (
-    <DemoProvider>
+    <GreenhouseProvider>
+      <AuthGate />
       <StatusBar style="light" />
       <View style={{ flex: 1 }}>
         <Stack screenOptions={{ headerShown: false }}>
@@ -21,7 +23,8 @@ export default function RootLayout() {
           <Stack.Screen name="cold-night" options={{ animation: 'slide_from_right' }} />
         </Stack>
         <VerdaTabs />
+        <StatusBanners />
       </View>
-    </DemoProvider>
+    </GreenhouseProvider>
   );
 }

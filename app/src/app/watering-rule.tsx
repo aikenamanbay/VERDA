@@ -3,35 +3,48 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, palette } from '@/components/verda-auth';
-import { beds, useVerdaDemo, type ZoneId } from '@/components/verda-demo';
+import { useGreenhouse, zoneIds, type ZoneId } from '@/data';
 import { sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
 
 export default function WateringRuleScreen() {
-  const { rule, setRule } = useVerdaDemo();
-  const [threshold, setThreshold] = useState(String(rule.threshold));
-  const [minutes, setMinutes] = useState(String(rule.minutes));
-  const [wait, setWait] = useState(String(rule.wait));
-  const [zones, setZones] = useState(rule.zones);
+  const { settings, saveSettings, zones } = useGreenhouse();
+  const rule = settings.rules;
+  const [threshold, setThreshold] = useState(String(rule.soilMoistureBelow));
+  const [minutes, setMinutes] = useState(String(rule.waterMinutes));
+  const [wait, setWait] = useState(String(rule.waitMinutes));
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [zoneSel, setZones] = useState<ZoneId[]>(rule.zoneIds);
   const [choosingZones, setChoosingZones] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(false);
-  const zoneLabel = zones.join(', ');
-  const subtitle = zoneLabel ? `Cucumber, Zones ${zoneLabel}` : 'Cucumber';
+  const zoneLabel = zoneSel.join(', ');
+  const cropsOf = [...new Set(zones.filter((zone) => zoneSel.includes(zone.id)).map((zone) => zone.crop))];
+  const subtitle = zoneLabel ? `${cropsOf.join(', ') || 'Beds'}, Zones ${zoneLabel}` : 'Choose beds';
 
   function toggleZone(zone: ZoneId) {
     setZones((current) => current.includes(zone) ? current.filter((id) => id !== zone) : [...current, zone].sort());
     setError(false);
   }
 
-  function save() {
-    const next = { threshold: Number(threshold), minutes: Number(minutes), wait: Number(wait) };
-    if (!zones.length || !threshold || next.threshold < 0 || next.threshold > 100 || next.minutes < 1 || next.wait < 1 ||
-      !Object.values(next).every(Number.isInteger)) {
+  async function save() {
+    const next = { soilMoistureBelow: Number(threshold), waterMinutes: Number(minutes), waitMinutes: Number(wait), zoneIds: zoneSel };
+    if (!zoneSel.length || !threshold || !minutes || !wait || next.soilMoistureBelow < 0 || next.soilMoistureBelow > 100 ||
+      next.waterMinutes < 1 || next.waitMinutes < 1 || ![next.soilMoistureBelow, next.waterMinutes, next.waitMinutes].every(Number.isInteger)) {
       setError(true);
       return;
     }
-    setRule({ ...next, zones });
-    setSaved(true);
+    setBusy(true);
+    setProblem(null);
+    try {
+      // The previous rule stays in Firestore if saving fails or the values are rejected.
+      await saveSettings({ ...settings, rules: next });
+      setSaved(true);
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : 'Could not save the rule.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -39,7 +52,7 @@ export default function WateringRuleScreen() {
       {saved ? <>
         <View style={[ui.card, styles.confirmation]}>
           <Text style={ui.heading}>Auto watering is on</Text>
-          <Text style={ui.note}>Zones {zoneLabel} are watered whenever soil drops below {threshold}%.</Text>
+          <Text style={ui.note}>Saved to the greenhouse. In Auto mode, zones {zoneLabel} are watered for {minutes} min whenever soil drops below {threshold}%, then VERDA waits {wait} min before the next run. No watering {settings.schedule.noWatering}.</Text>
         </View>
         <Button label="Back to Control" onPress={() => router.dismissTo('/control')} />
       </> : <>
@@ -53,8 +66,8 @@ export default function WateringRuleScreen() {
             <View key={field.label} style={[ui.row, index > 0 && ui.divider]}>
               <Text style={[ui.title, ui.copy]}>{field.label}</Text>
               <View style={styles.field}>
-                <TextInput value={field.value} onChangeText={(value) => { field.set(value.replace(/\D/g, '')); setError(false); }}
-                  accessibilityLabel={field.label} keyboardType="number-pad" maxLength={3}
+                <TextInput value={field.value} onChangeText={(value) => { field.set(value.replace(/[^\d-]/g, '')); setError(false); }}
+                  accessibilityLabel={field.label} keyboardType="numbers-and-punctuation" maxLength={4}
                   style={[ui.title, styles.fieldText, styles.fieldInput]} />
                 <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                   <TextInput value={field.unit} editable={false} style={[ui.title, styles.fieldText]} />
@@ -69,8 +82,8 @@ export default function WateringRuleScreen() {
             <View style={styles.field}><Text style={ui.title}>{zoneLabel || 'Select'}  {choosingZones ? '−' : '›'}</Text></View>
           </Pressable>
           {choosingZones && <View style={styles.zoneList}>
-            {beds.map(({ id }) => {
-              const selected = zones.includes(id);
+            {zoneIds.map((id) => {
+              const selected = zoneSel.includes(id);
               return (
                 <Pressable key={id} accessibilityRole="checkbox" accessibilityLabel={`Zone ${id}`}
                   accessibilityState={{ checked: selected }} onPress={() => toggleZone(id)}
@@ -83,10 +96,11 @@ export default function WateringRuleScreen() {
         </View>
         <View style={styles.hint}>
           <Text style={ui.title}>Works while you are away</Text>
-          <Text style={ui.note}>You get an alert each time it runs.</Text>
+          <Text style={ui.note}>In Auto mode the app checks the rule every 15 s while it is open, and the greenhouse simulator checks it every 30 min when the app is closed. Each run is logged in Alerts.</Text>
         </View>
-        {error && <Text accessibilityRole="alert" style={styles.error}>{zones.length ? 'Enter 0–100% and positive whole minutes.' : 'Select at least one zone.'}</Text>}
-        <Button label="Save rule" onPress={save} />
+        {error && <Text accessibilityRole="alert" style={styles.error}>{zoneSel.length ? 'Enter 0–100% and positive whole minutes. The previous rule is kept.' : 'Select at least one zone.'}</Text>}
+        {problem && <Text accessibilityRole="alert" style={styles.error}>{problem}</Text>}
+        <Button label={busy ? 'Saving…' : 'Save rule'} onPress={() => { if (!busy) save(); }} />
       </>}
     </VerdaSheet>
   );

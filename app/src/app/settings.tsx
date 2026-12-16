@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, palette } from '@/components/verda-auth';
-import { defaultLimits as defaults, useVerdaDemo, type Crop } from '@/components/verda-demo';
+import { fromDisplayTemp, toDisplayTemp, useGreenhouse, type Crop, type Limits as SavedLimits, type Settings } from '@/data';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
 
 const crops = ['Tomato', 'Cucumber', 'Lettuce'] as const;
@@ -34,8 +34,27 @@ function ScheduleRange({ label, value, onChange }: {
 }
 
 type Unit = (typeof units)[number];
-type Limits = typeof defaults;
+type Limits = { airMin: string; airMax: string; humidityMin: string; humidityMax: string; soilMin: string; soilMax: string };
 type LimitKey = keyof Limits;
+
+/** Saved limits (°C numbers) → text fields in the chosen unit. */
+function toFields(limits: SavedLimits, unit: Unit): Limits {
+  return {
+    airMin: String(toDisplayTemp(limits.airTempMin, unit)), airMax: String(toDisplayTemp(limits.airTempMax, unit)),
+    humidityMin: String(limits.humidityMin), humidityMax: String(limits.humidityMax),
+    soilMin: String(limits.soilMoistureMin), soilMax: String(limits.soilMoistureMax),
+  };
+}
+
+/** Text fields → saved limits in °C. Empty or broken text becomes NaN and is rejected by validation. */
+function fromFields(fields: Limits, unit: Unit): SavedLimits {
+  const n = (value: string) => (value.trim() === '' ? NaN : Number(value));
+  return {
+    airTempMin: fromDisplayTemp(n(fields.airMin), unit), airTempMax: fromDisplayTemp(n(fields.airMax), unit),
+    humidityMin: n(fields.humidityMin), humidityMax: n(fields.humidityMax),
+    soilMoistureMin: n(fields.soilMin), soilMoistureMax: n(fields.soilMax),
+  };
+}
 
 function temperature(value: string, unit: Unit) {
   if (!value.trim() || !Number.isFinite(Number(value))) return value;
@@ -48,31 +67,23 @@ function convertProfile(profile: Limits, to: Unit): Limits {
 }
 
 export default function SettingsScreen() {
-  const { rule, setRule, settings, setSettings } = useVerdaDemo();
+  const { settings, saveSettings } = useGreenhouse();
   const [crop, setCrop] = useState<Crop>('Cucumber');
-  const [profiles, setProfiles] = useState(() => {
-    const initial = { ...settings.profiles, Cucumber: { ...(settings.profiles.Cucumber ?? defaults), soilMin: String(rule.threshold) } };
-    if (settings.unit === 'Fahrenheit') {
-      for (const key of Object.keys(initial) as Crop[]) {
-        const profile = initial[key];
-        if (profile) initial[key] = convertProfile(profile, 'Fahrenheit');
-      }
-    }
-    return initial;
-  });
-  const [lights, setLights] = useState(settings.lights);
-  const [quiet, setQuiet] = useState(settings.quiet);
-  const [unit, setUnit] = useState(settings.unit);
+  const [profiles, setProfiles] = useState(() => Object.fromEntries(
+    (Object.keys(settings.cropProfiles) as Crop[]).map((key) => [key, toFields(settings.cropProfiles[key], settings.units)]),
+  ) as Record<Crop, Limits>);
+  const [lights, setLights] = useState(settings.schedule.growLights);
+  const [quiet, setQuiet] = useState(settings.schedule.noWatering);
+  const [unit, setUnit] = useState<Unit>(settings.units);
   const [message, setMessage] = useState('');
-  const current = profiles[crop] ?? (unit === 'Fahrenheit' ? convertProfile(defaults, unit) : defaults);
+  const [busy, setBusy] = useState(false);
+  const [waterBelow, setWaterBelow] = useState(String(settings.rules.soilMoistureBelow));
+  const current = profiles[crop];
 
   function changeUnit(next: Unit) {
     if (next === unit) return;
     const changed = { ...profiles };
-    for (const key of Object.keys(changed) as Crop[]) {
-      const profile = changed[key];
-      if (profile) changed[key] = convertProfile(profile, next);
-    }
+    for (const key of Object.keys(changed) as Crop[]) changed[key] = convertProfile(changed[key], next);
     setProfiles(changed);
     setUnit(next);
     setMessage('');
@@ -80,7 +91,7 @@ export default function SettingsScreen() {
 
   function editLimit(key: LimitKey, value: string) {
     const number = value.replace(',', '.');
-    const pattern = key.startsWith('air') ? /^-?\d*(\.\d*)?$/ : /^\d*(\.\d*)?$/;
+    const pattern = /^-?\d*(\.\d*)?$/; // minus is allowed so wrong values reach validation and get a clear message
     if (!pattern.test(number)) return;
     setProfiles({ ...profiles, [crop]: { ...current, [key]: number } });
     setMessage('');
@@ -91,7 +102,7 @@ export default function SettingsScreen() {
     const isRange = isTemperature || key.startsWith('humidity');
     return (
       <View style={[styles.numberField, isRange && styles.rangeField]}>
-        <TextInput accessibilityLabel={label} value={current[key]} keyboardType="decimal-pad" maxLength={7}
+        <TextInput accessibilityLabel={label} value={current[key]} keyboardType="numbers-and-punctuation" maxLength={7}
           onChangeText={(value) => editLimit(key, value)} style={[styles.number, isRange && styles.rangeNumber]} />
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <TextInput editable={false} value={isTemperature ? (unit === 'Celsius' ? '°C' : '°F') : '%'}
@@ -101,29 +112,25 @@ export default function SettingsScreen() {
     );
   }
 
-  function save() {
-    const validRange = (low: string, high: string, bounds?: [number, number]) => {
-      const min = Number(low);
-      const max = Number(high);
-      return !!low.trim() && !!high.trim() && Number.isFinite(min) && Number.isFinite(max) && min <= max &&
-        (!bounds || (min >= bounds[0] && max <= bounds[1]));
+  async function save() {
+    const next: Settings = {
+      ...settings,
+      units: unit,
+      cropProfiles: Object.fromEntries((Object.keys(profiles) as Crop[]).map((key) => [key, fromFields(profiles[key], unit)])) as Settings['cropProfiles'],
+      schedule: { growLights: lights.trim(), noWatering: quiet.trim() },
+      rules: { ...settings.rules, soilMoistureBelow: waterBelow.trim() === '' ? NaN : Number(waterBelow) },
     };
-    if (Object.values(profiles).some((profile) => !validRange(profile.airMin, profile.airMax) ||
-      !validRange(profile.humidityMin, profile.humidityMax, [0, 100]) ||
-      !validRange(profile.soilMin, profile.soilMax, [0, 100]))) {
-      setMessage('Check the ranges. Put the minimum first and keep percentages between 0 and 100.');
-      return;
+    setBusy(true);
+    try {
+      // saveSettings validates first; a rejected value (for example −50%) is never written,
+      // so the automation keeps using the previous limits.
+      await saveSettings(next);
+      setMessage('New limits are live');
+    } catch (cause) {
+      setMessage(`${cause instanceof Error ? cause.message : 'Could not save.'} Nothing was changed.`);
+    } finally {
+      setBusy(false);
     }
-    const canonical = { ...profiles };
-    if (unit === 'Fahrenheit') {
-      for (const key of Object.keys(canonical) as Crop[]) {
-        const profile = canonical[key];
-        if (profile) canonical[key] = convertProfile(profile, 'Celsius');
-      }
-    }
-    setRule({ ...rule, threshold: Number(canonical.Cucumber.soilMin) });
-    setSettings({ profiles: canonical, lights, quiet, unit });
-    setMessage('New limits are live');
   }
 
   return (
@@ -145,6 +152,22 @@ export default function SettingsScreen() {
           </View>
         ))}
       </View>
+      <Text style={ui.heading}>Automatic watering</Text>
+      <View style={ui.card}>
+        <View style={ui.row}>
+          <View style={ui.copy}>
+            <Text style={ui.title}>Water when soil is below</Text>
+            <Text style={ui.note}>Zones {settings.rules.zoneIds.join(', ')} · {settings.rules.waterMinutes} min per run</Text>
+          </View>
+          <View style={styles.numberField}>
+            <TextInput accessibilityLabel="Water when soil is below" value={waterBelow} keyboardType="numbers-and-punctuation" maxLength={4}
+              onChangeText={(value) => { if (/^-?\d*$/.test(value)) { setWaterBelow(value); setMessage(''); } }} style={styles.number} />
+            <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <TextInput editable={false} value="%" style={[styles.number, styles.numberUnit]} />
+            </View>
+          </View>
+        </View>
+      </View>
       <Text style={ui.heading}>Schedule</Text>
       <View style={ui.card}>
         <View style={ui.row}><Text style={[ui.title, ui.copy]}>Grow lights</Text>
@@ -157,7 +180,7 @@ export default function SettingsScreen() {
       <Text style={ui.heading}>Units</Text>
       <Segments items={units} value={unit} onChange={changeUnit} />
       {message !== '' && <Text accessibilityRole="alert" style={[ui.title, message !== 'New limits are live' && styles.error]}>{message}</Text>}
-      <Button label="Save settings" onPress={save} />
+      {busy ? <ActivityIndicator color={palette.green} /> : <Button label="Save settings" onPress={save} />}
     </VerdaSheet>
   );
 }

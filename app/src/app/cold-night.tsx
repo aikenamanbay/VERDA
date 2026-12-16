@@ -1,18 +1,45 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { authText, palette, screenSpacing } from '@/components/verda-auth';
-import { useVerdaDemo } from '@/components/verda-demo';
+import { formatTemp, localDate, useGreenhouse, VENTS } from '@/data';
 
 export default function ColdNightScreen() {
-  const { ventsClosed, covered, closeVents, coverSeedlings } = useVerdaDemo();
+  // Opened from Home or from Alerts; Back returns there.
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const backTo = from === 'alerts' ? '/alerts' : '/home';
+  const { forecast, checklist, devices, settings, online, setDevice, setSeedlingsCovered, status } = useGreenhouse();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const vents = devices[VENTS];
+  const ventsClosed = vents ? !vents.isOn : false;
+  const covered = checklist.seedlingsCovered;
   const remaining = Number(!ventsClosed) + Number(!covered);
+  const riskZones = forecast?.riskZones.length ? `Zones ${forecast.riskZones.join(' and ')}` : 'All beds';
+  const tonight = forecast ? forecast.forecastDate >= localDate() : false;
+  const frost = !!forecast && forecast.outdoorLow <= 0;
+
+  async function run(key: string, action: () => Promise<unknown>) {
+    setBusy(key);
+    setProblem(null);
+    try {
+      await action();
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : 'Could not save. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  }
   const tasks = [
-    { title: ventsClosed ? 'Vents closed' : 'Vents are open', note: ventsClosed ? 'Confirmed by the greenhouse' : 'Beds lose heat fast', done: ventsClosed, action: 'Close', press: closeVents },
-    { title: covered ? 'Seedlings covered' : 'Cover the seedlings', note: covered ? 'You confirmed' : 'Zones A and D', done: covered, action: 'Done', press: coverSeedlings },
+    { key: 'vents', title: ventsClosed ? 'Vents closed' : 'Vents are open', note: ventsClosed ? 'Confirmed by the greenhouse' : 'Beds lose heat fast', done: ventsClosed, action: 'Close',
+      press: () => run('vents', () => setDevice(VENTS, false)) },
+    { key: 'cover', title: covered ? 'Seedlings covered' : 'Cover the seedlings',
+      note: covered ? `You confirmed${checklist.coveredAt ? ` at ${checklist.coveredAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}` : riskZones,
+      done: covered, action: 'Done', press: () => run('cover', () => setSeedlingsCovered(true)) },
   ];
 
   return (
@@ -24,27 +51,27 @@ export default function ColdNightScreen() {
           <View style={styles.hero}>
             <View style={styles.pageHeader}>
               <Pressable accessibilityRole="button" accessibilityLabel="Back"
-                onPress={() => router.canGoBack() ? router.back() : router.replace('/home')} style={styles.back}>
+                onPress={() => router.dismissTo(backTo)} style={styles.back}>
                 <Image source={require('../../assets/verda/alerts/back.png')} style={styles.backIcon} />
               </Pressable>
               <Text style={styles.light}>Verda Greenhouse · Almaty dacha</Text>
             </View>
             <View style={styles.heading}>
               <Text accessibilityRole="header" style={authText.title}>Cold Night</Text>
-              <Text style={styles.light}>{remaining === 2 ? '2 things to do' : remaining === 1 ? '1 thing left' : 'You can leave'}</Text>
+              <Text style={styles.light}>{status === 'loading' ? 'Loading…' : !forecast ? 'No forecast yet' : remaining === 2 ? '2 things to do' : remaining === 1 ? '1 thing left' : 'You can leave now'}</Text>
             </View>
           </View>
           <View style={styles.sheet}>
             <View style={styles.card}>
               <View style={styles.header}>
-                <Text style={styles.muted}>{remaining === 0 ? 'Ready for tonight' : 'Frost tonight'}</Text>
+                <Text style={styles.muted}>{remaining === 0 ? 'Ready for tonight' : !frost ? 'No frost expected' : tonight ? 'Frost tonight' : `Forecast for ${forecast?.forecastDate}`}</Text>
                 <Text style={styles.snow}>❄</Text>
               </View>
-              <View style={styles.forecast}><Text style={styles.temperature}>−2°</Text><Text style={styles.muted}>at 04:00</Text></View>
+              <View style={styles.forecast}><Text style={styles.temperature}>{forecast ? formatTemp(forecast.outdoorLow, settings.units) : '—'}</Text><Text style={styles.muted}>{forecast ? `at ${forecast.lowAt} · ${forecast.forecastDate}` : 'Test forecast missing'}</Text></View>
               {tasks.map((task, index) => (
-                <View key={task.action} style={[styles.task, index > 0 && styles.separator]}>
+                <View key={task.key} style={[styles.task, index > 0 && styles.separator]}>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={task.title}
-                    accessibilityState={{ checked: task.done, disabled: task.done }} disabled={task.done}
+                    accessibilityState={{ checked: task.done, disabled: task.done || !online }} disabled={task.done || !online || busy !== null}
                     onPress={task.press} hitSlop={8} style={[styles.check, task.done && styles.checked]}>
                     {task.done && <Text style={styles.tick}>✓</Text>}
                   </Pressable>
@@ -52,14 +79,19 @@ export default function ColdNightScreen() {
                     <Text style={styles.taskTitle}>{task.title}</Text>
                     <Text style={styles.muted}>{task.note}</Text>
                   </View>
-                  {!task.done && <Pressable accessibilityRole="button" onPress={task.press} style={styles.action}><Text style={styles.actionText}>{task.action}</Text></Pressable>}
+                  {!task.done && (busy === task.key ? <ActivityIndicator color={palette.lime} />
+                    : <Pressable accessibilityRole="button" disabled={!online || busy !== null} onPress={task.press}
+                      style={[styles.action, !online && styles.disabled]}><Text style={styles.actionText}>{task.action}</Text></Pressable>)}
                 </View>
               ))}
+              {remaining === 0 && <Text accessibilityRole="alert" style={styles.ready}>You can leave now. The checklist is saved for {forecast?.forecastDate ?? 'tonight'}.</Text>}
             </View>
+            {problem && <Text accessibilityRole="alert" style={styles.problem}>{problem}</Text>}
+            {!online && <Text accessibilityRole="alert" style={styles.problem}>Offline. The checklist will be editable when the connection is back.</Text>}
             <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/map', params: { frost: 'yes' } })} style={styles.mapLink}>
               <View style={styles.taskCopy}>
                 <Text style={styles.mapTitle}>View frost risk map</Text>
-                <Text style={styles.mapNote}>Zones A and D</Text>
+                <Text style={styles.mapNote}>{riskZones}</Text>
               </View>
               <Image source={require('../../assets/verda/alerts/chevron.png')} style={styles.backIcon} />
             </Pressable>
@@ -99,5 +131,8 @@ const styles = StyleSheet.create({
   mapLink: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 24, backgroundColor: palette.white },
   mapTitle: { fontFamily: 'Onest', color: palette.forest, fontSize: 15, lineHeight: 20 },
   mapNote: { fontFamily: 'Onest', color: '#5F6D65', fontSize: 13, lineHeight: 18 },
+  disabled: { opacity: 0.5 },
+  ready: { fontFamily: 'Onest', color: palette.lime, fontSize: 15, lineHeight: 20, paddingTop: 6 },
+  problem: { fontFamily: 'Onest', color: palette.error, fontSize: 13, lineHeight: 18 },
   actionText: { fontFamily: 'Onest', color: palette.forest, fontSize: 13 },
 });
