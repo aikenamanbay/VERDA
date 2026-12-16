@@ -152,7 +152,7 @@ function isWithinSchedule(range: string, date = new Date()): boolean {
     : current >= startMinute || current < endMinute;
 }
 
-export async function runGreenhouseAutomation(): Promise<Record<string, { watering: boolean; vents: boolean }>> {
+export async function runGreenhouseAutomation(): Promise<Record<string, { watering: boolean; vents: boolean; growLights: boolean }>> {
   const { user, db } = await ownerDb();
   const [settingsSnapshot, zones, deviceSnapshot] = await Promise.all([
     getDoc(doc(db, 'greenhouses', greenhouseId, 'settings', 'preferences')),
@@ -176,7 +176,7 @@ export async function runGreenhouseAutomation(): Promise<Record<string, { wateri
       && zone.soilMoisture < Number(profile.soilMin ?? watering.threshold)
       && (previousWatering?.enabled === true || cooldownReady);
     const shouldVent = zone.airTemp > Number(profile.airMax ?? 28);
-    states[zone.id] = { watering: shouldWater, vents: shouldVent };
+    states[zone.id] = { watering: shouldWater, vents: shouldVent, growLights: lightsOn };
     const previousVents = deviceStates.get(zone.id + '_vents');
     const previousLights = deviceStates.get(zone.id + '_growLights');
     const writes: Promise<void>[] = [];
