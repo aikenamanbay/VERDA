@@ -104,3 +104,8 @@ test('a value edited by hand in the console gets a fresh update time; the simula
   // nothing changed: the time stays
   assert.equal(stampChanges(before, [zone('A', 'Tomato', { updatedAt: noon })], now)[0].updatedAt, noon);
 });
+
+test('a shared vent stays closed while another bed is too cold', () => {
+  const zones = [zone('A', 'Tomato', { airTemp: 45 }), zone('C', 'Lettuce', { airTemp: 5 })];
+  assert.equal(automationCommands(zones, devices(), defaultSettings, noon).length, 0);
+});

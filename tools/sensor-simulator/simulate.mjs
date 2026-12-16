@@ -5,12 +5,13 @@
 //    the frost heater warms it);
 //  • when the greenhouse is in Auto mode, runs the watering and vent rules itself, so automation
 //    keeps working while the app is closed;
-//  • saves every run to the history collection for the charts.
+//  • saves every run to the history collection for the charts;
+//  • on scheduled runs, updates forecast/tonight from Open-Meteo (Almaty) for the Cold Night screen.
 // GitHub Actions runs it every 30 minutes (.github/workflows/sensor-simulator.yml).
 //
 // Usage:
 //   FIREBASE_SERVICE_ACCOUNT='<service account JSON>' node simulate.mjs         # one scheduled run
-//   FIREBASE_SERVICE_ACCOUNT_FILE=../../key.json node simulate.mjs --watch      # local demo: every 15 s
+//   FIREBASE_SERVICE_ACCOUNT_FILE=../../key.json node simulate.mjs --watch      # local demo: new readings every 15 s
 //   node simulate.mjs --dry-run                                                 # print example, no Firebase
 //
 // Demo safety: set greenhouses/{id}.simulatorPaused = true (or run `node demo.mjs pause`) and the
@@ -143,6 +144,47 @@ export function autoCommands(zones, devices, settings, hour, now = Date.now()) {
   return commands;
 }
 
+// An unheated greenhouse stays a few degrees warmer than outside; beds A and D are by the cold wall.
+const nightOffset = { A: 4, B: 6, C: 7, D: 4, E: 6, F: 7 };
+const FROST_RISK_BELOW = 3;
+
+/** Date (YYYY-MM-DD, Almaty) of the morning that ends the coming night. Before 09:00 that is today. */
+export function nightDate(now = new Date()) {
+  const day = almatyHour(now) < 9 ? now : new Date(now.getTime() + 24 * 3_600_000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(day);
+}
+
+/** forecast/tonight document for an outdoor low. */
+export function forecastFor(outdoorLow, lowAt, source, now = new Date()) {
+  const zoneLows = Object.fromEntries(Object.entries(nightOffset).map(([id, warmer]) => [id, Math.round((outdoorLow + warmer) * 10) / 10]));
+  return {
+    forecastDate: nightDate(now), outdoorLow, lowAt, source, zoneLows,
+    riskZones: Object.keys(zoneLows).filter((id) => zoneLows[id] < FROST_RISK_BELOW),
+  };
+}
+
+/** Coldest hour from now until 09:00 of the coming morning. hourly.time is local Almaty time, "2026-12-17T04:00". */
+export function coldestHour(hourly, now = new Date()) {
+  const local = new Intl.DateTimeFormat('sv-SE', { timeZone: TIME_ZONE, dateStyle: 'short', timeStyle: 'short' }).format(now).replace(' ', 'T');
+  const from = `${local.slice(0, 13)}:00`;
+  const until = `${nightDate(now)}T09:00`;
+  let low = null;
+  hourly.time.forEach((time, index) => {
+    const temp = hourly.temperature_2m[index];
+    if (time >= from && time <= until && Number.isFinite(temp) && (!low || temp < low.temp)) low = { temp, time };
+  });
+  return low;
+}
+
+async function fetchForecast() {
+  const url = 'https://api.open-meteo.com/v1/forecast?latitude=43.24&longitude=76.89&hourly=temperature_2m&forecast_days=3&timezone=Asia%2FAlmaty';
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`Open-Meteo answered ${response.status}`);
+  const low = coldestHour((await response.json()).hourly);
+  if (!low) throw new Error('Open-Meteo sent no hours for tonight');
+  return forecastFor(low.temp, low.time.slice(11), 'Open-Meteo');
+}
+
 function serviceAccount() {
   if (process.env.FIREBASE_SERVICE_ACCOUNT) return JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
   if (process.env.FIREBASE_SERVICE_ACCOUNT_FILE) return JSON.parse(readFileSync(process.env.FIREBASE_SERVICE_ACCOUNT_FILE, 'utf8'));
@@ -187,8 +229,9 @@ async function step({ db, FieldValue, Timestamp }, { scheduled, writeHistory }) 
     };
     const active = zoneDevices.watering || zoneDevices.vents || zoneDevices.heater;
     const drift = scheduled && !paused;
-    if (!drift && !active) { zones.push({ id: doc.id, ...data }); continue; }
     const next = nextReadings(doc.id, data, hour, zoneDevices, { scale: scheduled ? 1 : WATCH_SECONDS / 1800 * 20, drift });
+    // --watch sends a reading for every bed each 15 s. Test values stay put apart from ±0.1° of sensor noise.
+    if (!scheduled && !paused) next.airTemp = Math.round((next.airTemp + noise(0.1)) * 10) / 10;
     zones.push({ id: doc.id, ...data, ...next });
     batch.update(doc.ref, { ...next, updatedAt: FieldValue.serverTimestamp() });
     changed++;
@@ -225,6 +268,16 @@ async function step({ db, FieldValue, Timestamp }, { scheduled, writeHistory }) 
 async function run() {
   const firebase = await connect();
   const { paused, changed } = await step(firebase, { scheduled: true, writeHistory: true });
+  // While paused (a demo is prepared) the forecast stays as it is. A weather failure must not fail the readings.
+  if (!paused) {
+    try {
+      const forecast = await fetchForecast();
+      await firebase.db.collection('greenhouses').doc(GREENHOUSE_ID).collection('forecast').doc('tonight').set(forecast);
+      console.log(`Forecast for ${forecast.forecastDate}: ${forecast.outdoorLow}° at ${forecast.lowAt}`);
+    } catch (error) {
+      console.warn(`Forecast not updated: ${error.message}`);
+    }
+  }
   console.log(`${paused ? 'Paused (only device effects applied). ' : ''}Updated ${changed} zones at Almaty hour ${almatyHour().toFixed(2)}`);
 }
 

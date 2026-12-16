@@ -58,7 +58,7 @@ The Week 2 documentation lists the remaining prototype fixes before the defense.
 - [app/src/data/](app/src/data/) is the data layer: Firebase setup (`firebase.ts`), sign-in (`auth.ts`), live listeners and device commands (`live.tsx`), history (`history.ts`) and the rules and limits (`model.ts`). Screens import from `@/data` only.
 - [firebase/firestore.rules](firebase/firestore.rules) is the copy of the published Firestore security rules.
 - [tools/sensor-simulator/](tools/sensor-simulator/) holds the sensor simulator (`simulate.mjs`), the test-data seed (`seed.mjs`) and the demo helper (`demo.mjs`).
-- [docs/week6/](docs/week6/) holds the final presentation, the demo video script and app screenshots.
+- [docs/week6/](docs/week6/) holds the final presentation, the [defense notes](docs/week6/defense.md), the demo video script and app screenshots.
 
 ## Run the app
 
@@ -78,7 +78,10 @@ Checks before a commit:
 ```bash
 cd app
 npm run typecheck && npm run lint && npm test
+cd ../tools/sensor-simulator && npm test
 ```
+
+GitHub runs the same checks on every pull request (`.github/workflows/app-checks.yml`).
 
 ### Firebase setup
 
@@ -90,14 +93,14 @@ Data model: `greenhouses/verda-demo` (`ownerId`, `mode`, `simulatorPaused`) → 
 
 ### Sensor simulator and test data
 
-Until real sensors exist, the **Sensor simulator** workflow (`.github/workflows/sensor-simulator.yml`) runs every 30 minutes. It moves the readings with the time of day, applies the devices the app switches on (watering raises soil moisture, vents cool the air), runs the Auto rules while the app is closed and writes `history`.
+Until real sensors exist, the **Sensor simulator** workflow (`.github/workflows/sensor-simulator.yml`) runs every 30 minutes. It moves the readings with the time of day, applies the devices the app switches on (watering raises soil moisture, vents cool the air), runs the Auto rules while the app is closed, writes `history` and updates the Cold Night forecast from [Open-Meteo](https://open-meteo.com/). GitHub often delays scheduled runs to a few per day, so for a demo run `node simulate.mjs --watch` on a laptop: it sends readings for every bed each 15 s.
 
 ```bash
 cd tools/sensor-simulator
 npm ci
 export FIREBASE_SERVICE_ACCOUNT_FILE=../../<service-account-key>.json
 node seed.mjs                      # devices, settings, test frost forecast, 7 days of history (safe to repeat)
-node simulate.mjs --watch          # local demo: one simulator step every 15 s
+node simulate.mjs --watch          # local demo: new readings for every bed each 15 s
 node demo.mjs save                 # remember the current state before a test
 node demo.mjs set A airTemp 45     # overheat Zone A (same as editing the field in Firebase Console)
 node demo.mjs set B soilMoisture 20
