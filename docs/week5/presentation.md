@@ -33,4 +33,4 @@ Automation · Alerts · History · Settings · Offline
 - Retry after connection returns.
 - Next step: connect automation, alerts, history and settings to persistent Firebase data.
 
-**Prototype note:** current app screens demonstrate the workflow; automation, live push alerts, history persistence and settings persistence are not yet fully connected.
+**Prototype note:** local settings/control state is saved on the device, but automation, live push alerts, Firestore history and cloud-synced settings are not yet connected.
