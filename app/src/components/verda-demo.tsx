@@ -124,14 +124,19 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   const cooling = zoneDevices.A?.vents ?? false;
   const watering = zoneDevices.B?.water ?? false;
+  const setCooling = useCallback((value: boolean) => setZoneDevice('A', 'vents', value), [setZoneDevice]);
+  const setWatering = useCallback((value: boolean) => setZoneDevice('B', 'water', value), [setZoneDevice]);
+  const closeVents = useCallback(() => {
+    setVentsClosed(true);
+    setZoneDevice('A', 'vents', false);
+    setZoneDevice('D', 'vents', false);
+  }, [setZoneDevice]);
+  const coverSeedlings = useCallback(() => setCovered(true), []);
 
   return (
     <DemoContext.Provider value={{ settings, setSettings, mode, setMode, lights, setLights, heater, setHeater, pushAlerts, setPushAlerts, rule, setRule,
       zoneDevices, setZoneDevice, cooling, watering, ventsClosed, covered, online, setOnline,
-      setCooling: (value) => setZoneDevice('A', 'vents', value),
-      setWatering: (value) => setZoneDevice('B', 'water', value),
-      closeVents: () => { setVentsClosed(true); setZoneDevice('A', 'vents', false); setZoneDevice('D', 'vents', false); },
-      coverSeedlings: () => setCovered(true) }}>
+      setCooling, setWatering, closeVents, coverSeedlings }}>
       {children}
     </DemoContext.Provider>
   );
