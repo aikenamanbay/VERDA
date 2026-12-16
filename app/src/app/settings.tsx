@@ -151,7 +151,7 @@ export default function SettingsScreen() {
     setMessage('');
     try {
       await saveGreenhouseSettings({
-        profiles: canonical,
+        profiles: canonical as typeof settings.profiles as import('@/data').GreenhouseLimits['profiles'],
         lights,
         quiet,
         unit,
