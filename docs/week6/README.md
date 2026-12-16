@@ -10,7 +10,7 @@ VERDA helps the greenhouse owner prepare before leaving the dacha. The Cold Nigh
 
 ### Demo-only boundaries
 - The displayed −2° at 04:00 is a fixed demonstration value, not a live weather forecast.
-- Checklist completion is local UI state and is not saved to Firestore.
+- Checklist completion is saved locally on the device; it is not synced to Firestore or verified by hardware.
 - Closing vents/covering seedlings is a checklist confirmation, not a verified physical device action.
 - Frost-risk coloring is based on sample zone data; it is not a calibrated agronomic forecast.
 
