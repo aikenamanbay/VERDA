@@ -5,6 +5,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, palette } from '@/components/verda-auth';
 import { defaultLimits as defaults, useVerdaDemo, type Crop } from '@/components/verda-demo';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
+import { cloudErrorMessage, fetchGreenhouseSettings, saveGreenhouseSettings } from '@/data';
 
 const crops = ['Tomato', 'Cucumber', 'Lettuce'] as const;
 const otherCrops = ['Potato', 'Pepper', 'Carrot'] as const;
@@ -48,7 +49,7 @@ function convertProfile(profile: Limits, to: Unit): Limits {
 }
 
 export default function SettingsScreen() {
-  const { rule, setRule, settings, setSettings } = useVerdaDemo();
+  const { rule, setRule, settings, setSettings, mode } = useVerdaDemo();
   const [crop, setCrop] = useState<Crop>('Cucumber');
   const [profiles, setProfiles] = useState(() => {
     const initial = { ...settings.profiles, Cucumber: { ...(settings.profiles.Cucumber ?? defaults), soilMin: String(rule.threshold) } };
@@ -64,7 +65,24 @@ export default function SettingsScreen() {
   const [quiet, setQuiet] = useState(settings.quiet);
   const [unit, setUnit] = useState(settings.unit);
   const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
   const current = profiles[crop] ?? (unit === 'Fahrenheit' ? convertProfile(defaults, unit) : defaults);
+
+  useEffect(() => {
+    let active = true;
+    fetchGreenhouseSettings().then((saved) => {
+      if (!active || !saved?.profiles) return;
+      const nextProfiles = { ...saved.profiles } as Partial<Record<Crop, Limits>>;
+      setProfiles(nextProfiles);
+      if (saved.lights) setLights(saved.lights);
+      if (saved.quiet) setQuiet(saved.quiet);
+      if (saved.unit) setUnit(saved.unit);
+      if (saved.watering) setRule(saved.watering);
+    }).catch((cause) => {
+      if (active) setMessage(cloudErrorMessage(cause));
+    });
+    return () => { active = false; };
+  }, [setRule]);
 
   function changeUnit(next: Unit) {
     if (next === unit) return;
@@ -101,7 +119,7 @@ export default function SettingsScreen() {
     );
   }
 
-  function save() {
+  async function save() {
     const validRange = (low: string, high: string, bounds?: [number, number]) => {
       const min = Number(low);
       const max = Number(high);
@@ -121,9 +139,26 @@ export default function SettingsScreen() {
         if (profile) canonical[key] = convertProfile(profile, 'Celsius');
       }
     }
-    setRule({ ...rule, threshold: Number(canonical.Cucumber.soilMin) });
-    setSettings({ profiles: canonical, lights, quiet, unit });
-    setMessage('New limits are live');
+    const nextRule = { ...rule, threshold: Number(canonical.Cucumber.soilMin) };
+    setSaving(true);
+    setMessage('');
+    try {
+      await saveGreenhouseSettings({
+        profiles: canonical,
+        lights,
+        quiet,
+        unit,
+        watering: nextRule,
+        mode,
+      });
+      setRule(nextRule);
+      setSettings({ profiles: canonical, lights, quiet, unit });
+      setMessage('Settings saved to Firebase');
+    } catch (cause) {
+      setMessage(cloudErrorMessage(cause));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -156,8 +191,8 @@ export default function SettingsScreen() {
       </View>
       <Text style={ui.heading}>Units</Text>
       <Segments items={units} value={unit} onChange={changeUnit} />
-      {message !== '' && <Text accessibilityRole="alert" style={[ui.title, message !== 'New limits are live' && styles.error]}>{message}</Text>}
-      <Button label="Save settings" onPress={save} />
+      {message !== '' && <Text accessibilityRole="alert" style={[ui.title, message !== 'Settings saved to Firebase' && styles.error]}>{message}</Text>}
+      <Button label={saving ? "Saving…" : "Save settings"} onPress={() => { void save(); }} />
     </VerdaSheet>
   );
 }
