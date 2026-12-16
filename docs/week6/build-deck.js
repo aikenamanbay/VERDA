@@ -150,7 +150,7 @@ points(s, [
   'Secrets|No passwords, .env.local or service keys in Git; the simulator key lives in GitHub Secrets',
 ], 2.5, 1.5, 4.1, 3.5);
 stat(s, '16 / 16', 'Firestore rule checks passed', 6.9, 1.5, 2.5, true);
-stat(s, '11 / 11', 'unit tests for alerts and rules', 6.9, 2.7, 2.5, false);
+stat(s, '18 / 18', 'unit tests for app and simulator', 6.9, 2.7, 2.5, false);
 stat(s, '0', 'secrets in the repository', 6.9, 3.9, 2.5, false);
 s.addNotes('Offline was tested with a development-only switch that disconnects Firestore. Real airplane mode on a phone is still to be checked.');
 
@@ -158,7 +158,7 @@ s.addNotes('Offline was tested with a development-only switch that disconnects F
 s = pres.addSlide({ masterName: 'DARK' });
 s.addText('How it is built, and what is next', { x: 0.5, y: 0.35, w: 9, h: 0.6, fontSize: 30, bold: true, color: LIME, fontFace: 'Arial', margin: 0, isTextBox: true });
 const flow = [
-  ['Sensor simulator', 'GitHub Actions, every 30 min'],
+  ['Sensor simulator', 'GitHub Actions; 15 s demo mode'],
   ['Cloud Firestore', 'readings, devices, history'],
   ['VERDA app', 'Expo, React Native, TypeScript'],
 ];
@@ -173,7 +173,7 @@ s.addText('Firebase Auth sign-in · owner-only security rules · Android APK bui
 points(s, [
   'Next 1: real sensors|Replace the simulator with ESP32 boards writing the same fields',
   'Next 2: push notifications|Alerts on the lock screen when the app is closed',
-  'Next 3: real weather forecast|Feed Cold Night from a weather API instead of the test forecast',
+  'Next 3: several greenhouses|A greenhouse list and a helper role for family members',
 ], 0.5, 3.15, 9, 2.1, WHITE);
 s.addNotes('Close with the architecture and three next steps. Then switch to the live demo or the video.');
 

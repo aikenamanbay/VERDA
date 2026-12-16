@@ -18,7 +18,7 @@ import {
   type Alert, type Crop, type Device, type Mode, type Settings, type Zone, type ZoneId,
 } from './model';
 
-export type Forecast = { outdoorLow: number; lowAt: string; forecastDate: string; riskZones: ZoneId[]; zoneLows: Partial<Record<ZoneId, number>> };
+export type Forecast = { outdoorLow: number; lowAt: string; forecastDate: string; riskZones: ZoneId[]; zoneLows: Partial<Record<ZoneId, number>>; source: string };
 export type Checklist = { seedlingsCovered: boolean; coveredAt: Date | null };
 export type Activity = { id: string; ts: Date | null; deviceId: string; isOn: boolean; source: 'manual' | 'auto'; reason: string };
 
@@ -218,6 +218,7 @@ function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOfflin
           forecastDate: String(data.forecastDate ?? ''),
           riskZones: Array.isArray(data.riskZones) ? data.riskZones : [],
           zoneLows: data.zoneLows ?? {},
+          source: String(data.source ?? ''),
         } : null);
       }, fail),
       onSnapshot(query(collection(db, ...base, 'activity'), orderBy('ts', 'desc'), limit(20)), (snapshot) => {

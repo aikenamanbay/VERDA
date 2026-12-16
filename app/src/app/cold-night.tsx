@@ -65,9 +65,9 @@ export default function ColdNightScreen() {
             <View style={styles.card}>
               <View style={styles.header}>
                 <Text style={styles.muted}>{remaining === 0 ? 'Ready for tonight' : !frost ? 'No frost expected' : tonight ? 'Frost tonight' : `Forecast for ${forecast?.forecastDate}`}</Text>
-                <Text style={styles.snow}>❄</Text>
+                <Image source={require('../../assets/verda/home/frost-symbol.png')} tintColor="#C5D4EA" style={styles.snow} />
               </View>
-              <View style={styles.forecast}><Text style={styles.temperature}>{forecast ? formatTemp(forecast.outdoorLow, settings.units) : '—'}</Text><Text style={styles.muted}>{forecast ? `at ${forecast.lowAt} · ${forecast.forecastDate}` : 'Test forecast missing'}</Text></View>
+              <View style={styles.forecast}><Text style={styles.temperature}>{forecast ? formatTemp(forecast.outdoorLow, settings.units) : '—'}</Text><Text style={styles.muted}>{forecast ? `at ${forecast.lowAt} · ${forecast.forecastDate}\n${forecast.source === 'Open-Meteo' ? 'Open-Meteo forecast, Almaty' : 'Test forecast'}` : 'No forecast loaded'}</Text></View>
               {tasks.map((task, index) => (
                 <View key={task.key} style={[styles.task, index > 0 && styles.separator]}>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={task.title}
@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   sheet: { borderTopLeftRadius: 34, borderTopRightRadius: 34, flexGrow: 1, padding: screenSpacing.sheetInset, paddingBottom: 40, paddingTop: 20, gap: screenSpacing.sectionGap, backgroundColor: palette.cream },
   card: { borderRadius: 28, padding: 20, backgroundColor: '#132547' },
   muted: { fontFamily: 'Onest', color: '#C5D4EA', fontSize: 13, lineHeight: 18 },
-  snow: { color: '#C5D4EA', fontSize: 24 },
+  snow: { width: 22, height: 22 },
   forecast: { flexDirection: 'row', alignItems: 'baseline', gap: 12, marginBottom: 6 },
   temperature: { fontFamily: 'Onest', fontSize: 40, color: palette.white },
   task: { flexDirection: 'row', alignItems: 'center', paddingVertical: 18, gap: 12 },

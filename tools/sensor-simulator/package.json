@@ -8,7 +8,8 @@
     "dry-run": "node simulate.mjs --dry-run",
     "watch": "node simulate.mjs --watch",
     "seed": "node seed.mjs",
-    "demo": "node demo.mjs"
+    "demo": "node demo.mjs",
+    "test": "node --test simulate.test.mjs"
   },
   "dependencies": {
     "firebase-admin": "^14.5.1"

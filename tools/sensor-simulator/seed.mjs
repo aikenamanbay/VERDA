@@ -7,7 +7,7 @@
 //
 //   FIREBASE_SERVICE_ACCOUNT_FILE=../../<key>.json node seed.mjs
 //   ... node seed.mjs --dry-run     # show what would be written
-import { connect } from './simulate.mjs';
+import { connect, forecastFor } from './simulate.mjs';
 
 const GREENHOUSE_ID = process.env.GREENHOUSE_ID || 'verda-demo';
 const DRY = process.argv.includes('--dry-run');
@@ -23,11 +23,6 @@ const cropProfiles = {
   Pepper: limits(18, 30, 30, 80),
   Carrot: limits(10, 26, 30, 80),
 };
-
-/** YYYY-MM-DD in Almaty. */
-function almatyDate(date = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Almaty' }).format(date);
-}
 
 function historyReading(zone, ts) {
   const hour = (ts.getUTCHours() + 5) % 24; // Almaty is UTC+5
@@ -88,9 +83,7 @@ async function main() {
 
   // Test frost forecast for tonight
   set(ghRef?.collection('forecast').doc('tonight'), {
-    forecastDate: almatyDate(), outdoorLow: -2, lowAt: '04:00', riskZones: ['A', 'D'],
-    zoneLows: { A: 2, B: 4, C: 5, D: 2, E: 4, F: 5 }, source: 'test forecast',
-  }, false);
+  ...forecastFor(-2, '04:00', 'test forecast') }, false);
 
   // Hourly history for the last 7 days
   const now = Date.now();
