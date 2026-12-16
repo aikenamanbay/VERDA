@@ -1,0 +1,46 @@
+name: VERDA app checks
+
+on:
+  push:
+    branches:
+      - codex/week4-5-6-complete
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Expo lint and TypeScript
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx expo lint
+      - run: npx tsc --noEmit
+
+  simulator:
+    name: Sensor simulator dry run
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/sensor-simulator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tools/sensor-simulator/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run dry-run

@@ -7,22 +7,42 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { palette, screenSpacing } from '@/components/verda-auth';
 import { beds, demoReadings, useVerdaDemo } from '@/components/verda-demo';
+import { cloudErrorMessage, fetchDeviceStates, saveDeviceState } from '@/data';
 
 export default function ZoneScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const bed = beds.find((item) => item.id === id);
   const { zoneDevices, setZoneDevice } = useVerdaDemo();
   const [pending, setPending] = useState<{ device: 'water' | 'vents'; value: boolean } | null>(null);
+  const [commandError, setCommandError] = useState('');
   const watering = bed ? zoneDevices[bed.id]?.water ?? false : false;
   const cooling = bed ? zoneDevices[bed.id]?.vents ?? false : false;
 
   useEffect(() => {
+    if (!bed) return;
+    let active = true;
+    fetchDeviceStates().then((states) => {
+      if (!active) return;
+      setZoneDevice(bed.id, 'water', states[bed.id + '_watering']?.enabled ?? false);
+      setZoneDevice(bed.id, 'vents', states[bed.id + '_vents']?.enabled ?? false);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [bed, setZoneDevice]);
+
+  useEffect(() => {
     if (!pending || !bed) return;
-    const timeout = setTimeout(() => {
-      setZoneDevice(bed.id, pending.device, pending.value);
-      setPending(null);
-    }, pending.device === 'water' ? 1000 : 2000);
-    return () => clearTimeout(timeout);
+    let active = true;
+    saveDeviceState(bed.id, pending.device === 'water' ? 'watering' : 'vents', pending.value)
+      .then(() => {
+        if (active) setZoneDevice(bed.id, pending.device, pending.value);
+      })
+      .catch((cause) => {
+        if (active) setCommandError(cloudErrorMessage(cause));
+      })
+      .finally(() => {
+        if (active) setPending(null);
+      });
+    return () => { active = false; };
   }, [bed, pending, setZoneDevice]);
   if (!bed) {
     return <SafeAreaView><Pressable onPress={() => router.dismissTo('/map')}><Text>Back to map</Text></Pressable></SafeAreaView>;
@@ -56,23 +76,24 @@ export default function ZoneScreen() {
             </View>
           </View>
           <Text accessibilityRole="header" style={styles.status}>{status}</Text>
-          <Text style={styles.lightText}>{cooling || watering ? 'Updated 1 s ago' : 'Updated 4 s ago'}</Text>
+          <Text style={styles.lightText}>{cooling || watering ? 'Device state updated' : 'Current device state'}</Text>
         </View>
         <View style={styles.sheet}>
+          {!!commandError && <Text accessibilityRole="alert" style={styles.commandError}>{commandError}</Text>}
           <View style={styles.devices}>
             <View style={styles.device}>
               <View style={styles.deviceIcon}><Image source={require('../../../assets/verda/home/imgIconDrop1.svg')} style={styles.icon20} /></View>
               <View style={styles.deviceCopy}><Text style={styles.label}>Watering</Text>
                 <Text style={styles.note}>{pending?.device === 'water' ? 'Sending…' : watering ? 'On ✓ Confirmed in 1 s' : 'Off. Tap to water'}</Text></View>
               <Switch accessibilityLabel="Watering" disabled={!!pending} value={watering}
-                onValueChange={(value) => setPending({ device: 'water', value })} trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
+                onValueChange={(value) => { setCommandError(''); setPending({ device: 'water', value }); }} trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
             </View>
             <View style={[styles.device, styles.separator]}>
               <Image source={require('../../../assets/verda/zones/wind.png')} style={styles.deviceIcon} />
               <View style={styles.deviceCopy}><Text style={styles.label}>Roof vents</Text>
                 <Text style={styles.note}>{pending?.device === 'vents' ? 'Sending…' : cooling ? 'Open ✓ Confirmed in 2 s' : 'Closed. Tap to open'}</Text></View>
               <Switch accessibilityLabel="Roof vents" disabled={!!pending} value={cooling}
-                onValueChange={(value) => setPending({ device: 'vents', value })} trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
+                onValueChange={(value) => { setCommandError(''); setPending({ device: 'vents', value }); }} trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
             </View>
           </View>
           <View style={styles.metrics}>
@@ -111,6 +132,7 @@ const styles = StyleSheet.create({
   deviceCopy: { flex: 1, gap: 2 },
   label: { fontFamily: 'Onest', color: palette.forest, fontSize: 15, lineHeight: 20 },
   note: { fontFamily: 'Onest', color: '#5F6D65', fontSize: 13, lineHeight: 18 },
+  commandError: { fontFamily: 'Onest', color: palette.error, fontSize: 13, lineHeight: 18 },
   metrics: { backgroundColor: palette.white, borderRadius: 26, flexDirection: 'row', flexWrap: 'wrap', rowGap: 18, paddingVertical: 18 },
   metric: { width: '50%', alignItems: 'center', gap: 3 },
   gauge: { width: 116, height: 116, borderRadius: 58, borderWidth: 12, borderColor: palette.cream, borderBottomColor: 'transparent', justifyContent: 'center', alignItems: 'center' },

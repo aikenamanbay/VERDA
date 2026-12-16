@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, palette } from '@/components/verda-auth';
-import { beds, useVerdaDemo, type ZoneId } from '@/components/verda-demo';
+import { beds, defaultLimits as defaults, useVerdaDemo, type ZoneId } from '@/components/verda-demo';
 import { sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
+import { cloudErrorMessage, saveGreenhouseSettings, type GreenhouseLimits } from '@/data';
 
 export default function WateringRuleScreen() {
-  const { rule, setRule } = useVerdaDemo();
+  const { rule, setRule, settings, mode } = useVerdaDemo();
   const [threshold, setThreshold] = useState(String(rule.threshold));
   const [minutes, setMinutes] = useState(String(rule.minutes));
   const [wait, setWait] = useState(String(rule.wait));
@@ -15,6 +16,8 @@ export default function WateringRuleScreen() {
   const [choosingZones, setChoosingZones] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [cloudError, setCloudError] = useState('');
   const zoneLabel = zones.join(', ');
   const subtitle = zoneLabel ? `Cucumber, Zones ${zoneLabel}` : 'Cucumber';
 
@@ -23,15 +26,35 @@ export default function WateringRuleScreen() {
     setError(false);
   }
 
-  function save() {
+  async function save() {
     const next = { threshold: Number(threshold), minutes: Number(minutes), wait: Number(wait) };
     if (!zones.length || !threshold || next.threshold < 0 || next.threshold > 100 || next.minutes < 1 || next.wait < 1 ||
       !Object.values(next).every(Number.isInteger)) {
       setError(true);
       return;
     }
-    setRule({ ...next, zones });
-    setSaved(true);
+    setSaving(true);
+    setCloudError('');
+    try {
+      const profiles: GreenhouseLimits['profiles'] = {
+        ...settings.profiles,
+        Cucumber: { ...(settings.profiles.Cucumber ?? defaults), soilMin: String(next.threshold) },
+      };
+      await saveGreenhouseSettings({
+        profiles,
+        lights: settings.lights,
+        quiet: settings.quiet,
+        unit: settings.unit,
+        watering: { ...next, zones },
+        mode,
+      });
+      setRule({ ...next, zones });
+      setSaved(true);
+    } catch (cause) {
+      setCloudError(cloudErrorMessage(cause));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -86,7 +109,8 @@ export default function WateringRuleScreen() {
           <Text style={ui.note}>You get an alert each time it runs.</Text>
         </View>
         {error && <Text accessibilityRole="alert" style={styles.error}>{zones.length ? 'Enter 0–100% and positive whole minutes.' : 'Select at least one zone.'}</Text>}
-        <Button label="Save rule" onPress={save} />
+        {!!cloudError && <Text accessibilityRole="alert" style={styles.error}>{cloudError}</Text>}
+        <Button label={saving ? 'Saving…' : 'Save rule'} onPress={() => { void save(); }} />
       </>}
     </VerdaSheet>
   );

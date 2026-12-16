@@ -1,41 +1,41 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authText, palette, screenSpacing } from '@/components/verda-auth';
 import { useVerdaDemo } from '@/components/verda-demo';
-import { useHomeSummary } from '@/data';
+import { fetchGreenhouseAlerts, useHomeSummary, type GreenhouseAlert } from '@/data';
 
 const formatTime = (date: Date) =>
   date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-const issues = [
-  {
-    zone: 'A',
-    title: 'Zone A is overheating',
-    detail: '31°, limit 28°. Open the vents.',
-    background: '#FDE7E4',
-    color: '#B3261E',
-    icon: require('../../assets/verda/home/imgIconTemp1.svg'),
-    arrow: require('../../assets/verda/home/imgIconRight.svg'),
-  },
-  {
-    zone: 'B',
-    title: 'Zone B is dry',
-    detail: 'Soil 28%, limit 30%. Water it.',
-    background: '#FFF1D2',
-    color: '#7A4B00',
-    icon: require('../../assets/verda/home/imgIconDrop.svg'),
-    arrow: require('../../assets/verda/home/imgIconRight1.svg'),
-  },
-];
+const alertColor = (type: string) => type === 'heat' ? '#B3261E' : type === 'humidity' ? '#315E86' : '#7A4B00';
+const alertBackground = (type: string) => type === 'heat' ? '#FDE7E4' : type === 'humidity' ? '#E8F1FA' : '#FFF1D2';
+
+const alertIcon = (type: string) => {
+  if (type === 'heat') return require('../../assets/verda/home/imgIconTemp1.svg');
+  if (type === 'dry') return require('../../assets/verda/home/imgIconDrop.svg');
+  if (type === 'frost') return require('../../assets/verda/home/frost-symbol.png');
+  if (type === 'vents') return require('../../assets/verda/zones/wind.png');
+  return require('../../assets/verda/home/imgIconBell.svg');
+};
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { state, refreshing, refresh } = useHomeSummary();
+  const [alerts, setAlerts] = useState<GreenhouseAlert[]>([]);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    fetchGreenhouseAlerts().then((items) => {
+      if (active) setAlerts(items);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []));
   const live = state.status === 'ready' ? state.data : null;
   const bedCount = live?.bedCount ?? 6;
   // Without fresh Firestore data the cards show a dash, never demo numbers.
@@ -43,10 +43,10 @@ export default function HomeScreen() {
   const lastUpdateLabel = state.status === 'loading' ? 'Loading from Firebase…'
     : state.status === 'error' ? 'No live data'
     : live?.updatedAt ? `Updated ${formatTime(live.updatedAt)}` : `Loaded ${formatTime(live!.fetchedAt)}`;
-  const { cooling, watering, mode } = useVerdaDemo();
-  const activeIssues = issues.filter((issue) => issue.zone === 'A' ? !cooling : !watering);
+  const { mode } = useVerdaDemo();
+  const activeIssues = alerts.filter((alert) => !alert.read).slice(0, 2);
   const count = activeIssues.length;
-  const status = count === 0 ? 'Everything is fine' : count === 1 ? '1 bed needs you' : '2 beds need you';
+  const status = count === 0 ? 'Everything is fine' : count === 1 ? '1 alert needs you' : '2 alerts need you';
   const average = live ? `Average of ${bedCount} beds` : state.status === 'loading' ? 'Loading…' : 'Not loaded';
   const inRange = live ? 'In range' : average;
   const metrics = [
@@ -109,22 +109,22 @@ export default function HomeScreen() {
               </View>
             )}
             {activeIssues.map((issue) => (
-              <Pressable key={issue.title} accessibilityRole="button" style={[styles.issue, { backgroundColor: issue.background }]}
-                onPress={() => router.push({ pathname: '/zone/[id]', params: { id: issue.zone } })}>
-                <Image source={issue.icon} style={styles.icon22} />
+              <Pressable key={issue.id} accessibilityRole="button" style={[styles.issue, { backgroundColor: alertBackground(issue.type) }]}
+                onPress={() => issue.type === 'frost' ? router.push('/cold-night') : router.push({ pathname: '/zone/[id]', params: { id: issue.zoneId } })}>
+                <Image source={alertIcon(issue.type)} style={styles.icon22} />
                 <View style={styles.issueCopy}>
-                  <Text style={[styles.body, { color: issue.color }]}>{issue.title}</Text>
-                  <Text style={[styles.caption, { color: issue.color }]}>{issue.detail}</Text>
+                  <Text style={[styles.body, { color: alertColor(issue.type) }]}>{issue.title}</Text>
+                  <Text style={[styles.caption, { color: alertColor(issue.type) }]}>{issue.detail}</Text>
                 </View>
-                <Image source={issue.arrow} style={styles.icon20} />
+                <Image source={require('../../assets/verda/home/imgIconRight.svg')} style={styles.icon20} />
               </Pressable>
             ))}
             {count === 0 && (
               <Pressable accessibilityRole="button" onPress={() => router.push('/cold-night')} style={[styles.issue, styles.frost]}>
                 <Image source={require('../../assets/verda/home/frost-symbol.png')} style={styles.icon22} />
                 <View style={styles.issueCopy}>
-                  <Text style={[styles.body, styles.frostText]}>Frost tonight, −2° at 04:00</Text>
-                  <Text style={[styles.caption, styles.frostText]}>2 things to do before you leave</Text>
+                  <Text style={[styles.body, styles.frostText]}>Cold Night readiness</Text>
+                  <Text style={[styles.caption, styles.frostText]}>Check the live forecast and preparation list</Text>
                 </View>
                 <Image source={require('../../assets/verda/home/frost-chevron.png')} style={styles.icon20} />
               </Pressable>

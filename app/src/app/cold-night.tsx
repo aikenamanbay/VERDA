@@ -2,16 +2,41 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { authText, palette, screenSpacing } from '@/components/verda-auth';
 import { useVerdaDemo } from '@/components/verda-demo';
+import { cloudErrorMessage, fetchColdNightForecast, saveDeviceState, type ColdNightForecast } from '@/data';
 
 export default function ColdNightScreen() {
   const { ventsClosed, covered, closeVents, coverSeedlings } = useVerdaDemo();
+  const [forecast, setForecast] = useState<ColdNightForecast | null>(null);
+  const [forecastError, setForecastError] = useState('');
+  const [commandError, setCommandError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetchColdNightForecast().then((result) => {
+      if (active) setForecast(result);
+    }).catch((cause) => {
+      if (active) setForecastError(cause instanceof Error ? cause.message : 'Weather forecast unavailable.');
+    });
+    return () => { active = false; };
+  }, []);
   const remaining = Number(!ventsClosed) + Number(!covered);
+
+  async function closeVentsRemotely() {
+    try {
+      await Promise.all([saveDeviceState('A', 'vents', false), saveDeviceState('D', 'vents', false)]);
+      closeVents();
+      setCommandError('');
+    } catch (cause) {
+      setCommandError(cloudErrorMessage(cause));
+    }
+  }
   const tasks = [
-    { title: ventsClosed ? 'Vents closed' : 'Vents are open', note: ventsClosed ? 'Confirmed by the greenhouse' : 'Beds lose heat fast', done: ventsClosed, action: 'Close', press: closeVents },
+    { title: ventsClosed ? 'Vents closed' : 'Vents are open', note: ventsClosed ? 'Confirmed by the greenhouse' : 'Beds lose heat fast', done: ventsClosed, action: 'Close', press: closeVentsRemotely },
     { title: covered ? 'Seedlings covered' : 'Cover the seedlings', note: covered ? 'You confirmed' : 'Zones A and D', done: covered, action: 'Done', press: coverSeedlings },
   ];
 
@@ -35,12 +60,18 @@ export default function ColdNightScreen() {
             </View>
           </View>
           <View style={styles.sheet}>
+            {!!commandError && <Text accessibilityRole="alert" style={styles.muted}>{commandError}</Text>}
             <View style={styles.card}>
               <View style={styles.header}>
-                <Text style={styles.muted}>{remaining === 0 ? 'Ready for tonight' : 'Frost tonight'}</Text>
+                <Text style={styles.muted}>{remaining === 0 ? 'Ready for tonight' : forecast && forecast.temperature <= 2 ? 'Cold weather ahead' : 'Night preparation'}</Text>
                 <Text style={styles.snow}>❄</Text>
               </View>
-              <View style={styles.forecast}><Text style={styles.temperature}>−2°</Text><Text style={styles.muted}>at 04:00</Text></View>
+              <View style={styles.forecast}>
+                <Text style={styles.temperature}>{forecast ? `${Math.round(forecast.temperature)}°` : '—'}</Text>
+                <Text style={styles.muted}>{forecast ? `Lowest by ${forecast.time.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : 'Loading forecast…'}</Text>
+              </View>
+              {!!forecastError && <Text style={styles.muted}>{forecastError}</Text>}
+              {forecast && <Text style={styles.muted}>Next 24 hours · Open-Meteo · Almaty</Text>}
               {tasks.map((task, index) => (
                 <View key={task.action} style={[styles.task, index > 0 && styles.separator]}>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={task.title}

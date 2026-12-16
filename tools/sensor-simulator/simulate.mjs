@@ -64,6 +64,21 @@ export function nextReadings(zoneId, current, hour) {
   };
 }
 
+function isWithinSchedule(range, hour) {
+  const [start, end] = String(range ?? '').split(' to ');
+  const parse = (value) => {
+    const match = /^(\d{2}):(\d{2})$/.exec(value ?? '');
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  };
+  const startMinute = parse(start);
+  const endMinute = parse(end);
+  if (startMinute === null || endMinute === null) return false;
+  const current = hour * 60;
+  return startMinute <= endMinute
+    ? current >= startMinute && current < endMinute
+    : current >= startMinute || current < endMinute;
+}
+
 async function run() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT is not set. Add the service-account JSON as a GitHub secret.');
@@ -75,7 +90,18 @@ async function run() {
   const db = getFirestore();
 
   const hour = almatyHour();
-  const zones = await db.collection('greenhouses').doc(GREENHOUSE_ID).collection('zones').get();
+  const greenhouseRef = db.collection('greenhouses').doc(GREENHOUSE_ID);
+  const zonesRef = greenhouseRef.collection('zones');
+  const zones = await zonesRef.get();
+  const settingsSnapshot = await greenhouseRef.collection('settings').doc('preferences').get();
+  const settings = settingsSnapshot.exists ? settingsSnapshot.data() : {};
+  const deviceSnapshot = await greenhouseRef.collection('devices').get();
+  const deviceStates = new Map(deviceSnapshot.docs.map((item) => [item.id, item.data()]));
+  const wateringRule = settings.watering ?? { threshold: 30, zones: ['B', 'E'] };
+  const profiles = settings.profiles ?? {};
+  const slot = Math.floor(Date.now() / (30 * 60 * 1000));
+  const quietHours = isWithinSchedule(settings.quiet || '22:00 to 06:00', hour);
+  const scheduledLights = isWithinSchedule(settings.lights || '06:00 to 08:00', hour);
   if (zones.empty) throw new Error(`No zones in greenhouses/${GREENHOUSE_ID}/zones`);
 
   const batch = db.batch();
@@ -87,10 +113,60 @@ async function run() {
       continue;
     }
     const next = nextReadings(doc.id, data, hour);
-    batch.update(doc.ref, { ...next, updatedAt: FieldValue.serverTimestamp() });
+    const waterOn = deviceStates.get(`${doc.id}_watering`)?.enabled === true;
+    const ventsOn = deviceStates.get(`${doc.id}_vents`)?.enabled === true;
+    const lightsOn = settings.mode === 'Auto' ? scheduledLights : deviceStates.get(`${doc.id}_growLights`)?.enabled === true;
+    const heaterOn = deviceStates.get(`${doc.id}_heater`)?.enabled === true;
+    next.soilMoisture = clamp(next.soilMoisture + (waterOn ? 8 : 0), 0, 100);
+    next.airTemp = clamp(next.airTemp + (heaterOn ? 2 : 0) - (ventsOn ? 2 : 0), -10, 45);
+    next.light = clamp(next.light + (lightsOn ? 5 : 0), 0, 100);
+    const updatedAt = FieldValue.serverTimestamp();
+    batch.update(doc.ref, { ...next, updatedAt });
+    batch.set(greenhouseRef.collection('history').doc(), {
+      zoneId: doc.id, ...next, timestamp: updatedAt,
+    });
+
+    const profile = profiles[data.crop] ?? { airMin: '18', airMax: '28', humidityMin: '60', humidityMax: '80', soilMin: '30', soilMax: '80' };
+    const checks = [
+      { type: 'heat', value: next.airTemp, bad: next.airTemp > Number(profile.airMax), title: `Zone ${doc.id} is overheating`, detail: `Air temperature is ${next.airTemp}°; limit is ${profile.airMax}°.` },
+      { type: 'dry', value: next.soilMoisture, bad: next.soilMoisture < Number(profile.soilMin), title: `Zone ${doc.id} soil is too dry`, detail: `Soil moisture is ${next.soilMoisture}%; minimum is ${profile.soilMin}%.` },
+      { type: 'humidity', value: next.airHumidity, bad: next.airHumidity < Number(profile.humidityMin) || next.airHumidity > Number(profile.humidityMax), title: `Zone ${doc.id} humidity is out of range`, detail: `Air humidity is ${next.airHumidity}%; allowed range is ${profile.humidityMin}–${profile.humidityMax}%.` },
+    ];
+    for (const check of checks) {
+      if (!check.bad) continue;
+      const alertId = `sim_${doc.id}_${check.type}_${slot}`;
+      batch.set(greenhouseRef.collection('alerts').doc(alertId), {
+        zoneId: doc.id, type: check.type, title: check.title, detail: check.detail,
+        read: false, createdAt: updatedAt, source: 'sensor-simulator',
+      }, { merge: true });
+    }
+
+    if (settings.mode === 'Auto') {
+      const previousWatering = deviceStates.get(`${doc.id}_watering`);
+      const previousVents = deviceStates.get(`${doc.id}_vents`);
+      const previousLights = deviceStates.get(`${doc.id}_growLights`);
+      const lastChanged = previousWatering?.updatedAt?.toDate?.().getTime?.() ?? 0;
+      const cooldownReady = !lastChanged || Date.now() - lastChanged >= Number(wateringRule.wait ?? 30) * 60 * 1000;
+      const selectedForWatering = (wateringRule.zones ?? []).includes(doc.id);
+      const shouldWater = !quietHours && selectedForWatering
+        && next.soilMoisture < Number(profile.soilMin ?? wateringRule.threshold)
+        && (previousWatering?.enabled === true || cooldownReady);
+      const shouldVent = next.airTemp > Number(profile.airMax);
+      const nextDevices = [
+        ['watering', shouldWater, previousWatering],
+        ['vents', shouldVent, previousVents],
+        ['growLights', scheduledLights, previousLights],
+      ];
+      for (const [device, enabled, previous] of nextDevices) {
+        if (previous?.enabled === enabled || (!previous && !enabled)) continue;
+        batch.set(greenhouseRef.collection('devices').doc(`${doc.id}_${device}`), {
+          zoneId: doc.id, device, enabled, source: 'automation', updatedAt,
+        }, { merge: true });
+      }
+    }
     console.log(`Zone ${doc.id}: ${fields.map((key) => `${key} ${data[key]}→${next[key]}`).join(', ')}`);
   }
-  batch.update(db.collection('greenhouses').doc(GREENHOUSE_ID), { lastUpdate: FieldValue.serverTimestamp() });
+  batch.update(greenhouseRef, { lastUpdate: FieldValue.serverTimestamp() });
   await batch.commit();
   console.log(`Updated ${zones.size} zones at Almaty hour ${hour.toFixed(2)}`);
 }

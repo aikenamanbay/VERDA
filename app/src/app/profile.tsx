@@ -1,10 +1,12 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useState } from 'react';
 
 import { palette } from '@/components/verda-auth';
 import { useVerdaDemo } from '@/components/verda-demo';
 import { sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
+import { signOut } from '@/data';
 
 const links = [
   { title: 'Verda Greenhouse', note: 'Unheated, 6 beds, Almaty dacha', route: '/map', icon: require('../../assets/verda/tabs/greenhouse.png') },
@@ -13,6 +15,21 @@ const links = [
 
 export default function ProfileScreen() {
   const { pushAlerts, setPushAlerts } = useVerdaDemo();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function logOut() {
+    setBusy(true);
+    setError('');
+    try {
+      await signOut();
+      router.replace('/');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not log out.');
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <VerdaSheet title="Profile" tabs>
       <View style={styles.identity}>
@@ -35,8 +52,9 @@ export default function ProfileScreen() {
             trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
         </View>
       </View>
-      <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/')} style={styles.logout}>
-        <Text style={styles.logoutText}>Log out</Text>
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void logOut(); }} style={styles.logout}>
+        <Text style={styles.logoutText}>{busy ? 'Logging out…' : 'Log out'}</Text>
       </Pressable>
     </VerdaSheet>
   );
@@ -47,4 +65,5 @@ const styles = StyleSheet.create({
   avatar: { width: 64, height: 64, borderRadius: 32 },
   logout: { minHeight: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.white },
   logoutText: { color: palette.error, fontFamily: 'Onest', fontSize: 15 },
+  error: { color: palette.error, fontFamily: 'Onest', fontSize: 13 },
 });
