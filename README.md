@@ -76,3 +76,26 @@ Press `a` for the Android emulator, `i` for the iOS Simulator, or scan the QR co
 Data model: `greenhouses/verda-demo` (`ownerId` = owner UID) → `zones/A…F` with `name, crop, plantCount, airTemp, airHumidity, soilMoisture, light` (klx) and `updatedAt` (Timestamp). Only the owner can read; nothing is public.
 
 Never commit `.env.local`, passwords or service-account keys; they are in `.gitignore`.
+## Week 4–6 implementation notes
+
+The current application is a software-only prototype. The Week 4 foundation includes Firebase email/password sign-in, a Home dashboard that reads the four greenhouse measurements from Firestore, and a device-control screen. The device switches and most Week 5–6 interactions currently run as an in-app demonstration state; they are not connected to a physical greenhouse or a verified remote device service.
+
+- **Week 4 (M1–M3):** Firebase sign-in and Firestore dashboard are implemented. Manual device controls are available in the app prototype. Verify the Firebase test account and live Firestore data before the class demonstration.
+- **Week 5 (M4–M8):** Manual/Auto mode, editable watering rules, settings validation, and app-state persistence are available in the prototype. The automatic rules use the project's six-bed demonstration readings. Alert examples and chart series are currently demonstration content; they are not yet a complete Firestore-backed alert/history pipeline.
+- **Week 6:** The Cold Night checklist and frost-risk map are included as the signature feature. Checklist state is saved locally on the device. Forecast values and task confirmations are demonstration data, not a live weather service or hardware confirmation.
+
+### Local state and privacy
+
+The app stores prototype preferences, mode, device-switch state, and Cold Night checklist progress in AsyncStorage on the device. This is local persistence, not cloud synchronization between users or devices. Firebase credentials and service-account keys must never be committed.
+
+### Verification checklist
+
+1. Add the Firebase web configuration to app/.env.local and sign in with the team-provided test account.
+2. Confirm that Home loads the four readings from greenhouses/verda-demo/zones/A…F.
+3. Try an incorrect password and confirm that the Login screen shows a readable error.
+4. Open Control, test Manual switches, then switch to Auto and inspect the displayed rules.
+5. Edit and save a watering threshold; enter an invalid range and confirm that the Settings screen rejects it.
+6. Restart the app and confirm that locally saved prototype settings and checklist state remain.
+7. Open Alerts, History, and Cold Night and identify which values are demonstration content before presenting them.
+
+See [Week 4–6 implementation status](docs/week4-6-implementation.md) for the module-by-module scope and remaining integration work.
