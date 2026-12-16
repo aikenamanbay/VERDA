@@ -73,6 +73,12 @@ export default function SettingsScreen() {
     fetchGreenhouseSettings().then((saved) => {
       if (!active || !saved?.profiles) return;
       const nextProfiles = { ...saved.profiles } as Partial<Record<Crop, Limits>>;
+      if (saved.unit === 'Fahrenheit') {
+        for (const key of Object.keys(nextProfiles) as Crop[]) {
+          const profile = nextProfiles[key];
+          if (profile) nextProfiles[key] = convertProfile(profile, 'Fahrenheit');
+        }
+      }
       setProfiles(nextProfiles);
       if (saved.lights) setLights(saved.lights);
       if (saved.quiet) setQuiet(saved.quiet);
