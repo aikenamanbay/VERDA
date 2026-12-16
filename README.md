@@ -30,9 +30,9 @@ Team responsibilities are listed above. Application development starts in Week 3
 | 1 | Idea and team ([project charter PDF](docs/VERDA-Week1-Project-Charter.pdf)) | Complete |
 | 2 | Design ([documentation](docs/week2-review/README.md), [PDF](docs/week2-review/VERDA-Week2-Design-Supplement.pdf), [app diagram](design/week2-review/architecture.svg)) | Prototype and documents available |
 | 3 | App skeleton and test data | Complete: all screens in `app/`, login with Firebase Auth, Home reads Firestore |
-| 4 | Login, dashboard and device control (M1–M3) | Planned |
-| 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Planned |
-| 6 | Signature feature and final defense | Planned |
+| 4 | Login, dashboard and device control (M1–M3) | Implemented in the app prototype; Firestore-backed login, readings and virtual device commands |
+| 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Implemented in the software prototype with Firestore settings, device states, generated alerts and stored history |
+| 6 | Signature feature and final defense | Cold Night checklist, frost-risk map and live 24-hour Almaty forecast implemented |
 
 ## Current Figma prototype
 
@@ -78,15 +78,15 @@ Data model: `greenhouses/verda-demo` (`ownerId` = owner UID) → `zones/A…F` w
 Never commit `.env.local`, passwords or service-account keys; they are in `.gitignore`.
 ## Week 4–6 implementation notes
 
-The current application is a software-only prototype. The Week 4 foundation includes Firebase email/password sign-in, a Home dashboard that reads the four greenhouse measurements from Firestore, and a device-control screen. The device switches and most Week 5–6 interactions currently run as an in-app demonstration state; they are not connected to a physical greenhouse or a verified remote device service.
+The current application is a software-only prototype. The Week 4 foundation includes Firebase email/password sign-in, a Home dashboard that reads the four greenhouse measurements from Firestore, and a device-control screen. Device switches write virtual device states to Firestore. The scheduled sensor simulator reads those states and reflects their effects in simulated readings; no physical greenhouse hardware is connected.
 
 - **Week 4 (M1–M3):** Firebase sign-in and Firestore dashboard are implemented. Manual device controls are available in the app prototype. Verify the Firebase test account and live Firestore data before the class demonstration.
-- **Week 5 (M4–M8):** Manual/Auto mode, editable watering rules, settings validation, and app-state persistence are available in the prototype. The automatic rules use the project's six-bed demonstration readings. Alert examples and chart series are currently demonstration content; they are not yet a complete Firestore-backed alert/history pipeline.
-- **Week 6:** The Cold Night checklist and frost-risk map are included as the signature feature. Checklist state is saved locally on the device. Forecast values and task confirmations are demonstration data, not a live weather service or hardware confirmation.
+- **Week 5 (M4–M8):** Manual/Auto mode evaluates Firestore zone readings, editable watering rules and crop limits are saved to Firestore, the sensor simulator generates threshold alerts and timestamped history samples, and the app reads those records. The simulator runs on the repository's 30-minute GitHub Actions schedule when its Firebase secret is configured.
+- **Week 6:** The Cold Night checklist and frost-risk map are included as the signature feature. The next-24-hour forecast is fetched from Open-Meteo for the Almaty dacha persona. Checklist state is saved locally; seedling-cover confirmation remains a user checklist action rather than a physical sensor confirmation.
 
 ### Local state and privacy
 
-The app stores prototype preferences, mode, device-switch state, and Cold Night checklist progress in AsyncStorage on the device. This is local persistence, not cloud synchronization between users or devices. Firebase credentials and service-account keys must never be committed.
+The app stores interface preferences and Cold Night checklist progress in AsyncStorage. Owner-specific limits, schedules, mode, watering rules, and virtual device states are also saved in Firestore. Firebase credentials and service-account keys must never be committed.
 
 ### Verification checklist
 
@@ -94,8 +94,8 @@ The app stores prototype preferences, mode, device-switch state, and Cold Night 
 2. Confirm that Home loads the four readings from greenhouses/verda-demo/zones/A…F.
 3. Try an incorrect password and confirm that the Login screen shows a readable error.
 4. Open Control, test Manual switches, then switch to Auto and inspect the displayed rules.
-5. Edit and save a watering threshold; enter an invalid range and confirm that the Settings screen rejects it.
-6. Restart the app and confirm that locally saved prototype settings and checklist state remain.
-7. Open Alerts, History, and Cold Night and identify which values are demonstration content before presenting them.
+5. Edit and save a watering threshold; enter an invalid range or time and confirm that Settings rejects it.
+6. Restart the app and confirm that local checklist progress and preferences remain; confirm cloud settings and device states are loaded after sign-in.
+7. Open Alerts and History after the sensor simulator has run; confirm that alerts and chart points come from Firestore. Open Cold Night and check the live forecast; checklist confirmations remain local.
 
 See [Week 4–6 implementation status](docs/week4-6-implementation.md) for the module-by-module scope and remaining integration work.
