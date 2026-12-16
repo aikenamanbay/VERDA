@@ -67,7 +67,7 @@ export function nextReadings(zoneId, current, hour) {
 function isWithinSchedule(range, hour) {
   const [start, end] = String(range ?? '').split(' to ');
   const parse = (value) => {
-    const match = /^(\\d{2}):(\\d{2})$/.exec(value ?? '');
+    const match = /^(\d{2}):(\d{2})$/.exec(value ?? '');
     return match ? Number(match[1]) * 60 + Number(match[2]) : null;
   };
   const startMinute = parse(start);
