@@ -1,9 +1,9 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { authText, palette, screenSpacing } from '@/components/verda-auth';
@@ -29,13 +29,13 @@ export default function HomeScreen() {
   const { state, refreshing, refresh } = useHomeSummary();
   const [alerts, setAlerts] = useState<GreenhouseAlert[]>([]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
     fetchGreenhouseAlerts().then((items) => {
       if (active) setAlerts(items);
     }).catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, []));
   const live = state.status === 'ready' ? state.data : null;
   const bedCount = live?.bedCount ?? 6;
   // Without fresh Firestore data the cards show a dash, never demo numbers.
