@@ -9,6 +9,17 @@
 - **M7 Settings:** editable crop thresholds, schedule and units; invalid values rejected; saved settings affect automation.
 - **M8 Offline:** clear Firebase connection/read failure state; app does not pretend old values are current.
 
+
+## Known rubric points
+
+The Week 5 rubric shared for the project assigns:
+- **M4 Modes — 20 points:** Manual and Auto both work; rules can switch virtual devices on/off.
+- **M5 Alerts — 15 points:** every out-of-range condition produces a clear alert; tapping it opens the related screen.
+- **M6 History — 20 points:** at least two readable charts, period selection, clear axes and units, and actual stored samples.
+- **M7 Settings — 10 points:** values are saved, used by automation, and invalid ranges are rejected.
+
+The remaining M8/offline criterion is part of the project brief; use the course's full Week 5 rubric sheet for its exact point allocation if one is supplied separately. This repository does not invent an M8 score.
+
 ## Where the work is in GitHub
 
 | Part | File / folder | What to open |
