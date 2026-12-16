@@ -5,7 +5,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, palette } from '@/components/verda-auth';
 import { defaultLimits as defaults, useVerdaDemo, type Crop, type ZoneId } from '@/components/verda-demo';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
-import { cloudErrorMessage, fetchGreenhouseSettings, saveGreenhouseSettings } from '@/data';
+import { cloudErrorMessage, fetchGreenhouseSettings, saveGreenhouseSettings, type GreenhouseLimits } from '@/data';
 
 const crops = ['Tomato', 'Cucumber', 'Lettuce'] as const;
 const otherCrops = ['Potato', 'Pepper', 'Carrot'] as const;
@@ -151,7 +151,7 @@ export default function SettingsScreen() {
     setMessage('');
     try {
       await saveGreenhouseSettings({
-        profiles: canonical as typeof settings.profiles as import('@/data').GreenhouseLimits['profiles'],
+        profiles: canonical as GreenhouseLimits['profiles'],
         lights,
         quiet,
         unit,
