@@ -161,7 +161,7 @@ export async function runGreenhouseAutomation(): Promise<Record<string, { wateri
   ]);
   const settings = settingsSnapshot.exists() ? settingsSnapshot.data() as Partial<GreenhouseLimits> : {};
   if (settings.mode !== 'Auto') return {};
-  const states: Record<string, { watering: boolean; vents: boolean }> = {};
+  const states: Record<string, { watering: boolean; vents: boolean; growLights: boolean }> = {};
   const watering = settings.watering ?? { threshold: 30, minutes: 2, wait: 30, zones: ['B', 'E'] };
   const profiles = settings.profiles ?? {};
   const deviceStates = new Map(deviceSnapshot.docs.map((item) => [item.id, item.data()]));
