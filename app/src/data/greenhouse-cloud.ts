@@ -186,7 +186,7 @@ export async function fetchColdNightForecast(): Promise<ColdNightForecast> {
   const temperatures = payload.hourly?.temperature_2m ?? [];
   const now = Date.now();
   const future = times.map((time, index) => ({ time: new Date(time), temperature: temperatures[index] }))
-    .filter((item) => Number.isFinite(item.temperature) && item.time.getTime() >= now
+    .filter((item): item is { time: Date; temperature: number } => Number.isFinite(item.temperature) && item.time.getTime() >= now
       && item.time.getTime() <= now + 24 * 60 * 60 * 1000);
   if (!future.length) throw new Error('No hourly forecast is available for the next 24 hours.');
   const coldest = future.reduce((lowest, item) => item.temperature < lowest.temperature ? item : lowest);
