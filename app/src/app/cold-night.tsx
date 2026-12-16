@@ -7,12 +7,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { authText, palette, screenSpacing } from '@/components/verda-auth';
 import { useVerdaDemo } from '@/components/verda-demo';
-import { fetchColdNightForecast, type ColdNightForecast } from '@/data';
+import { cloudErrorMessage, fetchColdNightForecast, saveDeviceState, type ColdNightForecast } from '@/data';
 
 export default function ColdNightScreen() {
   const { ventsClosed, covered, closeVents, coverSeedlings } = useVerdaDemo();
   const [forecast, setForecast] = useState<ColdNightForecast | null>(null);
   const [forecastError, setForecastError] = useState('');
+  const [commandError, setCommandError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -24,8 +25,18 @@ export default function ColdNightScreen() {
     return () => { active = false; };
   }, []);
   const remaining = Number(!ventsClosed) + Number(!covered);
+
+  async function closeVentsRemotely() {
+    try {
+      await Promise.all([saveDeviceState('A', 'vents', false), saveDeviceState('D', 'vents', false)]);
+      closeVents();
+      setCommandError('');
+    } catch (cause) {
+      setCommandError(cloudErrorMessage(cause));
+    }
+  }
   const tasks = [
-    { title: ventsClosed ? 'Vents closed' : 'Vents are open', note: ventsClosed ? 'Confirmed by the greenhouse' : 'Beds lose heat fast', done: ventsClosed, action: 'Close', press: closeVents },
+    { title: ventsClosed ? 'Vents closed' : 'Vents are open', note: ventsClosed ? 'Confirmed by the greenhouse' : 'Beds lose heat fast', done: ventsClosed, action: 'Close', press: closeVentsRemotely },
     { title: covered ? 'Seedlings covered' : 'Cover the seedlings', note: covered ? 'You confirmed' : 'Zones A and D', done: covered, action: 'Done', press: coverSeedlings },
   ];
 
@@ -49,6 +60,7 @@ export default function ColdNightScreen() {
             </View>
           </View>
           <View style={styles.sheet}>
+            {!!commandError && <Text accessibilityRole="alert" style={styles.muted}>{commandError}</Text>}
             <View style={styles.card}>
               <View style={styles.header}>
                 <Text style={styles.muted}>{remaining === 0 ? 'Ready for tonight' : forecast && forecast.temperature <= 2 ? 'Cold weather ahead' : 'Night preparation'}</Text>
