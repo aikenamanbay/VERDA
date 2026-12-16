@@ -7,7 +7,7 @@ import { Button, palette } from '@/components/verda-auth';
 import { useVerdaDemo, type ZoneId } from '@/components/verda-demo';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
 import {
-  cloudErrorMessage, fetchGreenhouseSettings, runGreenhouseAutomation,
+  cloudErrorMessage, fetchDeviceStates, fetchGreenhouseSettings, runGreenhouseAutomation,
   saveDeviceState, saveGreenhouseSettings, type GreenhouseLimits,
 } from '@/data';
 
@@ -36,6 +36,20 @@ export default function ControlScreen() {
     });
     return () => { active = false; };
   }, [setMode, setRule, setSettings]);
+
+  useEffect(() => {
+    let active = true;
+    fetchDeviceStates().then((states) => {
+      if (!active) return;
+      setWatering(states.B_watering?.enabled ?? false);
+      setCooling(states.A_vents?.enabled ?? false);
+      setLights(states.A_growLights?.enabled ?? false);
+      setHeater(states.A_heater?.enabled ?? false);
+    }).catch((cause) => {
+      if (active) setMessage(cloudErrorMessage(cause));
+    });
+    return () => { active = false; };
+  }, [setCooling, setHeater, setLights, setWatering]);
 
   const persistSettings = useCallback(async (nextMode: 'Manual' | 'Auto') => {
     const saved: GreenhouseLimits = {
