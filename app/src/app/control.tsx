@@ -28,7 +28,7 @@ export default function ControlScreen() {
       if (!active || !saved) return;
       if (saved.mode === 'Manual' || saved.mode === 'Auto') setMode(saved.mode);
       if (saved.profiles && saved.lights && saved.quiet && saved.unit) {
-        setSettings({ profiles: saved.profiles as typeof settings.profiles, lights: saved.lights, quiet: saved.quiet, unit: saved.unit });
+        setSettings({ profiles: saved.profiles as GreenhouseLimits['profiles'], lights: saved.lights, quiet: saved.quiet, unit: saved.unit });
       }
       if (saved.watering) setRule({ ...saved.watering, zones: saved.watering.zones as ZoneId[] });
     }).catch((cause) => {
