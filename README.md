@@ -54,7 +54,7 @@ The Week 2 documentation lists the remaining prototype fixes before the defense.
 ## Repository layout
 
 - [brief/](brief/) contains the team’s idea presentation.
-- [docs/](docs/) contains the Week 1 charter and Week 2 documents.
+- [docs/](docs/) contains the Week 1 charter, Week 2 documents, [Week 4 demo checklist](docs/week4-demo-checklist.md), [Week 4–6 implementation status](docs/week4-6-implementation.md), and [final defense presentation outline](docs/final-defense-presentation.md).
 - [design/week2-review/](design/week2-review/) contains the current architecture diagram.
 - [app/](app/) is the Expo app. Screens live in `app/src/app/`, shared UI in `app/src/components/`.
 - [app/src/data/](app/src/data/) is the data layer: Firebase setup (`firebase.ts`), sign-in (`auth.ts`), Firestore reads (`greenhouse.ts`) and the Home hook (`use-home-summary.ts`). Screens import from `@/data` only.
