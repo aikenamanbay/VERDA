@@ -126,10 +126,17 @@ export default function SettingsScreen() {
       return !!low.trim() && !!high.trim() && Number.isFinite(min) && Number.isFinite(max) && min <= max &&
         (!bounds || (min >= bounds[0] && max <= bounds[1]));
     };
-    if (Object.values(profiles).some((profile) => !validRange(profile.airMin, profile.airMax) ||
+    const temperatureBounds: [number, number] = unit === 'Fahrenheit' ? [-4, 140] : [-20, 60];
+    const validTime = (value: string) => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value);
+    const validSchedule = (value: string) => {
+      const [start, end] = value.split(' to ');
+      return !!start && !!end && validTime(start) && validTime(end) && start !== end;
+    };
+    if (Object.values(profiles).some((profile) => !validRange(profile.airMin, profile.airMax, temperatureBounds) ||
       !validRange(profile.humidityMin, profile.humidityMax, [0, 100]) ||
-      !validRange(profile.soilMin, profile.soilMax, [0, 100]))) {
-      setMessage('Check the ranges. Put the minimum first and keep percentages between 0 and 100.');
+      !validRange(profile.soilMin, profile.soilMax, [0, 100])) ||
+      !validSchedule(lights) || !validSchedule(quiet)) {
+      setMessage('Check the ranges and schedules. Temperature, humidity and soil limits must be valid; times must use HH:MM.');
       return;
     }
     const canonical = { ...profiles };
