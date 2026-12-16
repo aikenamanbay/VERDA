@@ -126,7 +126,7 @@ async function run() {
 
     if (settings.mode === 'Auto') {
       const selectedForWatering = (wateringRule.zones ?? []).includes(doc.id);
-      const shouldWater = selectedForWatering && next.soilMoisture < Number(wateringRule.threshold ?? profile.soilMin);
+      const shouldWater = selectedForWatering && next.soilMoisture < Number(profile.soilMin ?? wateringRule.threshold);
       const shouldVent = next.airTemp > Number(profile.airMax);
       for (const [device, enabled] of [['watering', shouldWater], ['vents', shouldVent]]) {
         batch.set(greenhouseRef.collection('devices').doc(`${doc.id}_${device}`), {
