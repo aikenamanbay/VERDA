@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, palette } from '@/components/verda-auth';
 import { beds, defaultLimits as defaults, useVerdaDemo, type ZoneId } from '@/components/verda-demo';
 import { sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
-import { cloudErrorMessage, saveGreenhouseSettings } from '@/data';
+import { cloudErrorMessage, saveGreenhouseSettings, type GreenhouseLimits } from '@/data';
 
 export default function WateringRuleScreen() {
   const { rule, setRule, settings, mode } = useVerdaDemo();
@@ -36,7 +36,7 @@ export default function WateringRuleScreen() {
     setSaving(true);
     setCloudError('');
     try {
-      const profiles = {
+      const profiles: GreenhouseLimits['profiles'] = {
         ...settings.profiles,
         Cucumber: { ...(settings.profiles.Cucumber ?? defaults), soilMin: String(next.threshold) },
       };
