@@ -25,7 +25,7 @@ Deliver a dependable sign-in flow, a readable six-zone dashboard and a clear dev
 - Auto mode displays the configured rules and disables manual switches.
 - Show clear pending/success/failure feedback for a real device command.
 
-**Current limitation:** control values are held in the in-memory DemoProvider; they are not persisted to Firestore and do not control physical hardware. Treat the switches as a UI prototype until a device gateway and authenticated write path are installed.
+**Current limitation:** demo controls are stored locally on the device with AsyncStorage; they are not synced to Firestore and do not control physical hardware. Treat the switches as a UI prototype until a device gateway and authenticated write path are installed.
 
 ## Evidence for the defense
 1. Sign in with the Firebase test account.
