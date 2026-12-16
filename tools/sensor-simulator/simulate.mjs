@@ -75,7 +75,16 @@ async function run() {
   const db = getFirestore();
 
   const hour = almatyHour();
-  const zones = await db.collection('greenhouses').doc(GREENHOUSE_ID).collection('zones').get();
+  const greenhouseRef = db.collection('greenhouses').doc(GREENHOUSE_ID);
+  const zonesRef = greenhouseRef.collection('zones');
+  const zones = await zonesRef.get();
+  const settingsSnapshot = await greenhouseRef.collection('settings').doc('preferences').get();
+  const settings = settingsSnapshot.exists ? settingsSnapshot.data() : {};
+  const deviceSnapshot = await greenhouseRef.collection('devices').get();
+  const deviceStates = new Map(deviceSnapshot.docs.map((item) => [item.id, item.data()]));
+  const wateringRule = settings.watering ?? { threshold: 30, zones: ['B', 'E'] };
+  const profiles = settings.profiles ?? {};
+  const slot = Math.floor(Date.now() / (30 * 60 * 1000));
   if (zones.empty) throw new Error(`No zones in greenhouses/${GREENHOUSE_ID}/zones`);
 
   const batch = db.batch();
@@ -87,10 +96,47 @@ async function run() {
       continue;
     }
     const next = nextReadings(doc.id, data, hour);
-    batch.update(doc.ref, { ...next, updatedAt: FieldValue.serverTimestamp() });
+    const waterOn = deviceStates.get(`${doc.id}_watering`)?.enabled === true;
+    const ventsOn = deviceStates.get(`${doc.id}_vents`)?.enabled === true;
+    const lightsOn = deviceStates.get(`${doc.id}_growLights`)?.enabled === true;
+    const heaterOn = deviceStates.get(`${doc.id}_heater`)?.enabled === true;
+    next.soilMoisture = clamp(next.soilMoisture + (waterOn ? 8 : 0), 0, 100);
+    next.airTemp = clamp(next.airTemp + (heaterOn ? 2 : 0) - (ventsOn ? 2 : 0), -10, 45);
+    next.light = clamp(next.light + (lightsOn ? 5 : 0), 0, 100);
+    const updatedAt = FieldValue.serverTimestamp();
+    batch.update(doc.ref, { ...next, updatedAt });
+    batch.set(greenhouseRef.collection('history').doc(), {
+      zoneId: doc.id, ...next, timestamp: updatedAt,
+    });
+
+    const profile = profiles[data.crop] ?? { airMin: '18', airMax: '28', humidityMin: '60', humidityMax: '80', soilMin: '30', soilMax: '80' };
+    const checks = [
+      { type: 'heat', value: next.airTemp, bad: next.airTemp > Number(profile.airMax), title: `Zone ${doc.id} is overheating`, detail: `Air temperature is ${next.airTemp}°; limit is ${profile.airMax}°.` },
+      { type: 'dry', value: next.soilMoisture, bad: next.soilMoisture < Number(profile.soilMin), title: `Zone ${doc.id} soil is too dry`, detail: `Soil moisture is ${next.soilMoisture}%; minimum is ${profile.soilMin}%.` },
+      { type: 'humidity', value: next.airHumidity, bad: next.airHumidity < Number(profile.humidityMin) || next.airHumidity > Number(profile.humidityMax), title: `Zone ${doc.id} humidity is out of range`, detail: `Air humidity is ${next.airHumidity}%; allowed range is ${profile.humidityMin}–${profile.humidityMax}%.` },
+    ];
+    for (const check of checks) {
+      if (!check.bad) continue;
+      const alertId = `sim_${doc.id}_${check.type}_${slot}`;
+      batch.set(greenhouseRef.collection('alerts').doc(alertId), {
+        zoneId: doc.id, type: check.type, title: check.title, detail: check.detail,
+        read: false, createdAt: updatedAt, source: 'sensor-simulator',
+      }, { merge: true });
+    }
+
+    if (settings.mode === 'Auto') {
+      const selectedForWatering = (wateringRule.zones ?? []).includes(doc.id);
+      const shouldWater = selectedForWatering && next.soilMoisture < Number(wateringRule.threshold ?? profile.soilMin);
+      const shouldVent = next.airTemp > Number(profile.airMax);
+      for (const [device, enabled] of [['watering', shouldWater], ['vents', shouldVent]]) {
+        batch.set(greenhouseRef.collection('devices').doc(`${doc.id}_${device}`), {
+          zoneId: doc.id, device, enabled, source: 'automation', updatedAt,
+        }, { merge: true });
+      }
+    }
     console.log(`Zone ${doc.id}: ${fields.map((key) => `${key} ${data[key]}→${next[key]}`).join(', ')}`);
   }
-  batch.update(db.collection('greenhouses').doc(GREENHOUSE_ID), { lastUpdate: FieldValue.serverTimestamp() });
+  batch.update(greenhouseRef, { lastUpdate: FieldValue.serverTimestamp() });
   await batch.commit();
   console.log(`Updated ${zones.size} zones at Almaty hour ${hour.toFixed(2)}`);
 }
