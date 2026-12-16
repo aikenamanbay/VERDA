@@ -109,7 +109,7 @@ export default function HomeScreen() {
               </View>
             )}
             {activeIssues.map((issue) => (
-              <Pressable key={issue.title} accessibilityRole="button" style={[styles.issue, { backgroundColor: alertBackground(issue.type) }]}
+              <Pressable key={issue.id} accessibilityRole="button" style={[styles.issue, { backgroundColor: alertBackground(issue.type) }]}
                 onPress={() => issue.type === 'frost' ? router.push('/cold-night') : router.push({ pathname: '/zone/[id]', params: { id: issue.zoneId } })}>
                 <Image source={alertIcon(issue.type)} style={styles.icon22} />
                 <View style={styles.issueCopy}>
