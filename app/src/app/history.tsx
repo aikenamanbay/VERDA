@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { palette } from '@/components/verda-auth';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
 import { degree, getHistoryChoice, rememberHistoryChoice, toDisplayTemp, toPoints, useGreenhouse, useHistory, zoneIds, type Period, type Point, type ZoneId } from '@/data';
+import { useLanguage } from '@/i18n';
 
 const periods: readonly Period[] = ['Day', 'Week'];
 const filters = ['All', ...zoneIds] as const;
@@ -49,11 +50,12 @@ function ReadingChart({ title, caption, color, series, labels, ticks, unit, thre
   );
 }
 
-const when = (point: Point, period: Period) => period === 'Day'
+const when = (point: Point, period: Period, locale: string) => period === 'Day'
   ? point.start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-  : `${point.start.toLocaleDateString('en-GB', { weekday: 'short' })} ${point.start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+  : `${point.start.toLocaleDateString(locale, { weekday: 'short' })} ${point.start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 
 export default function HistoryScreen() {
+  const { t, locale } = useLanguage();
   const [period, setPeriodState] = useState<Period>(() => getHistoryChoice().period);
   const [zone, setZoneState] = useState<Filter>(() => getHistoryChoice().zone as Filter);
   const setPeriod = (next: Period) => { rememberHistoryChoice({ period: next }); setPeriodState(next); };
@@ -63,7 +65,7 @@ export default function HistoryScreen() {
   const bed = zones.find((item) => item.id === zone);
   const unit = settings.units;
   const limits = bed ? settings.cropProfiles[bed.crop] : settings.cropProfiles.Cucumber;
-  const points = state.status === 'ready' ? toPoints(state.readings, zone as ZoneId | 'All', period, state.loadedAt) : [];
+  const points = state.status === 'ready' ? toPoints(state.readings, zone as ZoneId | 'All', period, state.loadedAt, locale) : [];
   const hasData = points.some((point) => point.soil !== null);
   const soil = points.map((point) => point.soil);
   const air = points.map((point) => (point.air === null ? null : toDisplayTemp(point.air, unit)));
@@ -74,22 +76,22 @@ export default function HistoryScreen() {
   const dryPoints = points.filter((point) => point.soil !== null && point.soil < limits.soilMoistureMin);
   const lowest = points.reduce<Point | null>((low, point) => point.soil !== null && (!low || point.soil < low.soil!) ? point : low, null);
   const soilCaption = !lowest ? '' : dryPoints.length
-    ? `Too dry ${when(dryPoints[0], period)} to ${when(dryPoints[dryPoints.length - 1], period)}, ${lowest.soil}% at the lowest`
-    : `In range, lowest ${lowest.soil}% (${when(lowest, period)})`;
+    ? t('Too dry {from} to {until}, {low}% at the lowest', { from: when(dryPoints[0], period, locale), until: when(dryPoints[dryPoints.length - 1], period, locale), low: lowest.soil! })
+    : t('In range, lowest {low}% ({time})', { low: lowest.soil!, time: when(lowest, period, locale) });
   const airValues = valid(air);
   const humidityValues = valid(humidity);
-  const airCaption = airValues.length ? `${Math.min(...airValues)}${degree(unit)} to ${Math.max(...airValues)}${degree(unit)}` : '';
-  const humidityCaption = humidityValues.length ? `${Math.min(...humidityValues)}% to ${Math.max(...humidityValues)}%` : '';
+  const airCaption = airValues.length ? t('{from} to {until}', { from: `${Math.min(...airValues)}${degree(unit)}`, until: `${Math.max(...airValues)}${degree(unit)}` }) : '';
+  const humidityCaption = humidityValues.length ? t('{from} to {until}', { from: `${Math.min(...humidityValues)}%`, until: `${Math.max(...humidityValues)}%` }) : '';
   const tempTicks = (unit === 'Fahrenheit' ? [104, 68, 32] : [40, 20, 0]) as [number, number, number];
 
   return (
-    <VerdaSheet title="History" subtitle={bed ? `Zone ${bed.id}, ${bed.crop.toLowerCase()}` : 'All zones, average'} tabs>
-      <Segments items={periods} value={period} onChange={setPeriod} />
+    <VerdaSheet title={t('History')} subtitle={bed ? t('Zone {zone}, {crop}', { zone: bed.id, crop: t(bed.crop).toLowerCase() }) : t('All zones, average')} tabs>
+      <Segments items={periods} value={period} onChange={setPeriod} labels={(item) => t(item)} />
       <View style={styles.filters}>
         {filters.map((item) => (
           <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: item === zone }}
             onPress={() => setZone(item)} style={[styles.filter, item === zone && styles.selected]}>
-            <Text style={item === zone ? styles.selectedText : styles.filterText}>{item}</Text>
+            <Text style={item === zone ? styles.selectedText : styles.filterText}>{item === 'All' ? t('All') : item}</Text>
           </Pressable>
         ))}
       </View>
@@ -97,23 +99,23 @@ export default function HistoryScreen() {
       {state.status === 'error' && (
         <View style={[styles.chart, styles.state]}>
           <Text accessibilityRole="alert" style={[ui.title, styles.error]}>{state.message}</Text>
-          <Pressable accessibilityRole="button" onPress={reload}><Text style={ui.title}>Try again</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={reload}><Text style={ui.title}>{t('Try again')}</Text></Pressable>
         </View>
       )}
       {state.status === 'ready' && !hasData && (
         <View style={[styles.chart, styles.state]}>
-          <Text style={ui.title}>No readings for this {period === 'Day' ? 'day' : 'week'}</Text>
-          <Text style={ui.note}>The greenhouse has not saved any history for {bed ? `Zone ${bed.id}` : 'these zones'} in the last {period === 'Day' ? '24 hours' : '7 days'}. Try another zone or period.</Text>
+          <Text style={ui.title}>{period === 'Day' ? t('No readings for this day') : t('No readings for this week')}</Text>
+          <Text style={ui.note}>{t('The greenhouse has not saved any history here for this period. Try another zone or period.')}</Text>
         </View>
       )}
       {state.status === 'ready' && hasData && <>
-        <ReadingChart title="Soil moisture" caption={soilCaption} color="#F3A220" series={soil} labels={labels}
+        <ReadingChart title={t('Soil moisture')} caption={soilCaption} color="#F3A220" series={soil} labels={labels}
           ticks={[80, 40, 0]} unit="%" threshold={limits.soilMoistureMin} below />
-        <ReadingChart title={`Air temperature, ${unit === 'Fahrenheit' ? '°F' : '°C'}`} caption={airCaption} color="#1F8A4C" series={air} labels={labels}
+        <ReadingChart title={`${t('Air temperature')}, ${unit === 'Fahrenheit' ? '°F' : '°C'}`} caption={airCaption} color="#1F8A4C" series={air} labels={labels}
           ticks={tempTicks} unit={degree(unit)} threshold={toDisplayTemp(limits.airTempMax, unit)} />
-        <ReadingChart title="Air humidity" caption={humidityCaption} color="#5596DE" series={humidity} labels={labels}
+        <ReadingChart title={t('Air humidity')} caption={humidityCaption} color="#5596DE" series={humidity} labels={labels}
           ticks={[100, 70, 40]} unit="%" threshold={limits.humidityMax} />
-        <Text style={ui.note}>{period === 'Day' ? 'Each point is a 2-hour average.' : 'Each point is a 6-hour average.'} Dashed line: your limit.</Text>
+        <Text style={ui.note}>{period === 'Day' ? t('Each point is a 2-hour average.') : t('Each point is a 6-hour average.')} {t('Dashed line: your limit.')}</Text>
       </>}
     </VerdaSheet>
   );

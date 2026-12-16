@@ -6,8 +6,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { authText, Brand, Button, palette, Scene, screenSpacing } from '@/components/verda-auth';
 import { firebaseConfigError, signIn, signInErrorMessage } from '@/data';
+import { useLanguage } from '@/i18n';
 
 export default function LoginScreen() {
+  const { t } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -16,7 +18,7 @@ export default function LoginScreen() {
 
   async function logIn() {
     if (!email.trim() || !password) {
-      setError('Enter your email and password.');
+      setError(t('Enter your email and password.'));
       return;
     }
     setBusy(true);
@@ -41,26 +43,26 @@ export default function LoginScreen() {
             <View style={styles.hero}>
               <Brand />
               <View style={styles.heading}>
-                <Text accessibilityRole="header" style={authText.title}>Welcome back</Text>
-                <Text style={authText.body}>Your greenhouse is visible only to you.</Text>
+                <Text accessibilityRole="header" style={authText.title}>{t('Welcome back')}</Text>
+                <Text style={authText.body}>{t('Your greenhouse is visible only to you.')}</Text>
               </View>
             </View>
             <View style={styles.sheet}>
               <View style={styles.field}>
-                <Text style={styles.label}>Email</Text>
+                <Text style={styles.label}>{t('Email')}</Text>
                 <View style={styles.inputShell}>
                   <Image style={styles.icon} source={require('../../assets/verda/1-imgIconMail.svg')} />
-                  <TextInput accessibilityLabel="Email" style={styles.input} placeholder="aigerim@verda.app"
+                  <TextInput accessibilityLabel={t('Email')} style={styles.input} placeholder="aigerim@verda.app"
                     placeholderTextColor="#5F6D65" keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
                     autoComplete="email" textContentType="username" value={email} onChangeText={setEmail} editable={!busy} />
                 </View>
               </View>
               <View style={styles.field}>
-                <Text style={styles.label}>Password</Text>
+                <Text style={styles.label}>{t('Password')}</Text>
                 <View style={[styles.inputShell, showError && styles.invalid]}>
                   <Image style={styles.icon} source={require('../../assets/verda/1-imgIconLock.svg')}
                     tintColor={showError ? palette.error : undefined} />
-                  <TextInput accessibilityLabel="Password" style={styles.input}
+                  <TextInput accessibilityLabel={t('Password')} style={styles.input}
                     placeholder={showError ? '••••••••' : '••••••••••••'} placeholderTextColor="#5F6D65" secureTextEntry
                     autoComplete="password" textContentType="password" value={password} editable={!busy}
                     onChangeText={(text) => { setPassword(text); if (error && !firebaseConfigError) setError(null); }}
@@ -69,7 +71,7 @@ export default function LoginScreen() {
                 {showError && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
               </View>
               {busy ? <ActivityIndicator color={palette.green} style={styles.busy} />
-                : <Button label={showError && !firebaseConfigError ? 'Try again' : 'Log in'} onPress={logIn} />}
+                : <Button label={showError && !firebaseConfigError ? t('Try again') : t('Log in')} onPress={logIn} />}
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

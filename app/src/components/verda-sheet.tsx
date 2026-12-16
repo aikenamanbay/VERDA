@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { languageNames, languages, useLanguage } from '@/i18n';
+
 import { palette, screenSpacing } from '@/components/verda-auth';
 
 export function VerdaSheet({ title, subtitle, onBack, tabs = false, children }: {
@@ -13,6 +15,7 @@ export function VerdaSheet({ title, subtitle, onBack, tabs = false, children }: 
   tabs?: boolean;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
@@ -21,7 +24,7 @@ export function VerdaSheet({ title, subtitle, onBack, tabs = false, children }: 
         <Image source={require('../../assets/verda/tabs/control.webp')} style={styles.scene} contentFit="cover" />
         <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
           <View style={styles.hero}>
-            {onBack && <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
+            {onBack && <Pressable accessibilityRole="button" accessibilityLabel={t('Back')} onPress={onBack} style={styles.back}>
               <Image source={require('../../assets/verda/alerts/back.png')} style={styles.icon} />
             </Pressable>}
             <View style={styles.heroCopy}>
@@ -36,8 +39,10 @@ export function VerdaSheet({ title, subtitle, onBack, tabs = false, children }: 
   );
 }
 
-export function Segments<T extends string>({ items, value, onChange }: {
+export function Segments<T extends string>({ items, value, onChange, labels }: {
   items: readonly T[];
+  /** Text shown for an item. */
+  labels: (item: T) => string;
   value: T;
   onChange: (value: T) => void;
 }) {
@@ -46,11 +51,17 @@ export function Segments<T extends string>({ items, value, onChange }: {
       {items.map((item) => (
         <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: item === value }}
           onPress={() => onChange(item)} style={[styles.segment, item === value && styles.active]}>
-          <Text style={styles.segmentText}>{item}</Text>
+          <Text style={styles.segmentText}>{labels(item)}</Text>
         </Pressable>
       ))}
     </View>
   );
+}
+
+/** English / Русский / Қазақша. Changes every screen at once. */
+export function LanguageSwitch() {
+  const { language, setLanguage } = useLanguage();
+  return <Segments items={languages} value={language} onChange={setLanguage} labels={(item) => languageNames[item]} />;
 }
 
 export const sheetStyles = StyleSheet.create({

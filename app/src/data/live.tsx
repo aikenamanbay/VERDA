@@ -12,6 +12,8 @@ import {
 } from 'firebase/firestore';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { translate, useLanguage } from '@/i18n';
+
 import { firebase, firebaseConfigError } from './firebase';
 import {
   allAlerts, automationCommands, crops, localDate, parseSettings, stampChanges, validateSettings, VENTS, zoneIds,
@@ -99,20 +101,20 @@ function parseDevice(id: string, data: DocumentData): Device {
 export function firestoreErrorMessage(error: unknown): string {
   if (error instanceof FirebaseError) {
     switch (error.code) {
-      case 'permission-denied': return 'No access. This account cannot see or change this greenhouse.';
-      case 'unavailable': return 'No connection to the greenhouse. Check the internet.';
-      case 'unauthenticated': return 'Your session has ended. Log in again.';
-      case 'deadline-exceeded': return 'The greenhouse did not answer in time. Try again.';
+      case 'permission-denied': return translate('No access. This account cannot see or change this greenhouse.');
+      case 'unavailable': return translate('No connection to the greenhouse. Check the internet.');
+      case 'unauthenticated': return translate('Your session has ended. Log in again.');
+      case 'deadline-exceeded': return translate('The greenhouse did not answer in time. Try again.');
     }
-    return `Something went wrong (${error.code}).`;
+    return translate('Something went wrong ({code}).', { code: error.code });
   }
-  return error instanceof Error ? error.message : 'Something went wrong.';
+  return error instanceof Error ? error.message : translate('Something went wrong.');
 }
 
 function withTimeout<T>(promise: Promise<T>): Promise<T> {
   return Promise.race([
     promise,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('The greenhouse did not confirm in time. Check the internet and try again.')), COMMAND_TIMEOUT_MS)),
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(translate('The greenhouse did not confirm in time. Check the internet and try again.'))), COMMAND_TIMEOUT_MS)),
   ]);
 }
 
@@ -152,6 +154,7 @@ export function GreenhouseProvider({ children }: { children: ReactNode }) {
 function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOffline, children }: {
   user: User | null; authReady: boolean; netOnline: boolean; testOffline: boolean; setTestOffline: (offline: boolean) => void; children: ReactNode;
 }) {
+  const { t } = useLanguage();
   const [greenhouseId, setGreenhouseId] = useState<string | null>(null);
   const [greenhouseName, setGreenhouseName] = useState('Verda Greenhouse');
   const [mode, setModeState] = useState<Mode>('manual');
@@ -252,7 +255,7 @@ function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOfflin
     : lookup === 'none' ? 'noGreenhouse' : lookup === 'error' ? 'error'
     : zonesLoaded && settingsLoaded ? 'ready' : 'loading';
 
-  const alerts = useMemo(() => allAlerts(zones, settings, devices[VENTS]), [zones, settings, devices]);
+  const alerts = useMemo(() => allAlerts(zones, settings, devices[VENTS], t), [zones, settings, devices, t]);
   const updatedAt = useMemo(() => {
     const times = zones.map((zone) => zone.updatedAt?.getTime() ?? 0).filter(Boolean);
     return times.length ? new Date(Math.max(...times)) : null;
@@ -276,9 +279,9 @@ function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOfflin
 
   /** Runs a write and resolves with how many seconds the server took to confirm it. */
   const write = useCallback(async (run: (uid: string, ghId: string) => Promise<void>): Promise<number> => {
-    if (!user) throw new Error('You are not logged in.');
-    if (!greenhouseId) throw new Error('This account has no greenhouse.');
-    if (!netOnline) throw new Error('No internet. The command was not sent. Try again when the connection is back.');
+    if (!user) throw new Error(translate('You are not logged in.'));
+    if (!greenhouseId) throw new Error(translate('This account has no greenhouse.'));
+    if (!netOnline) throw new Error(translate('No internet. The command was not sent. Try again when the connection is back.'));
     const started = Date.now();
     try {
       await withTimeout(run(user.uid, greenhouseId));
@@ -312,7 +315,7 @@ function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOfflin
   }), [write]);
 
   const saveSettings = useCallback(async (next: Settings) => {
-    const problem = validateSettings(next);
+    const problem = validateSettings(next, translate);
     if (problem) throw new Error(problem);
     await write(async (uid, ghId) => {
       await setDoc(doc(firebase().db, 'greenhouses', ghId, 'settings', 'main'), {
@@ -323,7 +326,7 @@ function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOfflin
   }, [write]);
 
   const setSeedlingsCovered = useCallback((covered: boolean) => write(async (uid, ghId) => {
-    if (!forecastDate) throw new Error('There is no forecast for tonight.');
+    if (!forecastDate) throw new Error(translate('There is no forecast for tonight.'));
     await setDoc(doc(firebase().db, 'greenhouses', ghId, 'checklist', forecastDate), {
       forecastDate, seedlingsCovered: covered, coveredAt: covered ? serverTimestamp() : null, coveredBy: uid,
     });
@@ -347,7 +350,7 @@ function UserGreenhouse({ user, authReady, netOnline, testOffline, setTestOfflin
   }, [mode, status, online, zones, devices, settings, sendCommand, tick]);
 
   const value: GreenhouseState = {
-    status, error, user, greenhouseId, greenhouseName: status === 'noGreenhouse' ? 'No greenhouse' : greenhouseName, mode, zones, devices, settings, forecast, checklist, activity,
+    status, error, user, greenhouseId, greenhouseName: status === 'noGreenhouse' ? t('No greenhouse') : greenhouseName, mode, zones, devices, settings, forecast, checklist, activity,
     alerts, online, lastSync, updatedAt, banner, dismissBanner,
     setDevice, setMode, saveSettings, setSeedlingsCovered, testOffline, setTestOffline,
   };

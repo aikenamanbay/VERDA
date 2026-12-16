@@ -5,7 +5,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 're
 
 import { Button, palette } from '@/components/verda-auth';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
-import { formatTemp, HEATER, irrigationId, LIGHTS, VENTS, useGreenhouse, wateringWaits, type Device } from '@/data';
+import { showWindow, formatTemp, HEATER, irrigationId, LIGHTS, VENTS, useGreenhouse, wateringWaits, type Device } from '@/data';
+import { useLanguage } from '@/i18n';
 
 const modes = ['Manual', 'Auto'] as const;
 const icons = {
@@ -16,6 +17,7 @@ const icons = {
 };
 
 export default function ControlScreen() {
+  const { t } = useLanguage();
   const { mode, setMode, devices, settings, online, setDevice, status, zones } = useGreenhouse();
   const [, setClock] = useState(0);
   useEffect(() => {
@@ -32,24 +34,24 @@ export default function ControlScreen() {
     .filter((device) => device.type === 'irrigation' && (rule.zoneIds.some((zone) => device.id === irrigationId(zone)) || device.isOn))
     .sort((a, b) => a.id.localeCompare(b.id));
   const rows: { device: Device; title: string }[] = [
-    ...irrigation.map((device) => ({ device, title: `Watering, Zone ${device.zoneIds.join(', ')}` })),
+    ...irrigation.map((device) => ({ device, title: t('Watering, Zone {zone}', { zone: device.zoneIds.join(', ') }) })),
     ...[VENTS, LIGHTS, HEATER].filter((id) => devices[id]).map((id) => ({
       device: devices[id],
-      title: id === VENTS ? 'Roof vents' : id === LIGHTS ? 'Grow lights' : 'Frost heater',
+      title: id === VENTS ? t('Roof vents') : id === LIGHTS ? t('Grow lights') : t('Frost heater'),
     })),
   ];
 
   const stateText = (device: Device) => {
-    if (pending === device.id) return 'Sending…';
-    const on = device.type === 'ventilation' ? (device.isOn ? 'Open' : 'Closed') : device.isOn ? 'On' : 'Off';
-    const until = device.isOn && device.runUntil ? ` until ${device.runUntil.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : '';
-    const by = device.source === 'auto' ? ' · by rule' : '';
-    return `${device.type === 'frostHeater' ? 'Emergency backup. ' : ''}${on}${until}${by}`;
+    if (pending === device.id) return t('Sending…');
+    const on = device.type === 'ventilation' ? (device.isOn ? t('Open') : t('Closed')) : !device.isOn ? t('Off')
+      : device.runUntil ? t('On until {time}', { time: device.runUntil.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }) : t('On');
+    const by = device.source === 'auto' ? ` · ${t('by rule')}` : '';
+    return `${device.type === 'frostHeater' ? `${t('Emergency backup.')} ` : ''}${on}${by}`;
   };
 
   function showCommandError(cause: unknown, fallback: string) {
     const detail = cause instanceof Error ? cause.message : fallback;
-    if (!detail.startsWith('No internet.')) setMessage({ text: detail, error: true });
+    if (detail !== t('No internet. The command was not sent. Try again when the connection is back.')) setMessage({ text: detail, error: true });
   }
 
   async function toggle(device: Device, value: boolean, title: string) {
@@ -58,9 +60,11 @@ export default function ControlScreen() {
     setPending(device.id);
     try {
       const seconds = await setDevice(device.id, value);
-      setMessage({ text: `${title}: ${device.type === 'ventilation' ? (value ? 'open' : 'closed') : value ? 'on' : 'off'} ✓ saved in ${seconds} s`, error: false });
+      const done = device.type === 'ventilation' ? (value ? '{device}: open ✓ saved in {n} s' : '{device}: closed ✓ saved in {n} s')
+        : value ? '{device}: on ✓ saved in {n} s' : '{device}: off ✓ saved in {n} s';
+      setMessage({ text: t(done, { device: title, n: seconds }), error: false });
     } catch (cause) {
-      showCommandError(cause, 'The command failed.');
+      showCommandError(cause, t('The command failed.'));
     } finally {
       setPending(null);
     }
@@ -72,31 +76,31 @@ export default function ControlScreen() {
     try {
       await setMode(next === 'Auto' ? 'auto' : 'manual');
     } catch (cause) {
-      showCommandError(cause, 'Could not change the mode.');
+      showCommandError(cause, t('Could not change the mode.'));
     }
   }
 
   const rules = [
-    { title: `Soil below ${rule.soilMoistureBelow}%`, note: `Water for ${rule.waterMinutes} min, then wait ${rule.waitMinutes} min · Zones ${rule.zoneIds.join(', ')}`, route: '/watering-rule' },
-    { title: `Air above crop limit (cucumber ${formatTemp(cucumberMax, settings.units)})`, note: 'Open on heat; close if a bed is too cold or all are 2° below their limits', route: '/settings' },
-    { title: settings.schedule.growLights, note: `Grow lights on · No watering ${settings.schedule.noWatering}`, route: '/settings' },
+    { title: t('Soil below {value}%', { value: rule.soilMoistureBelow }), note: t('Water for {minutes} min, then wait {wait} min · Zones {zones}', { minutes: rule.waterMinutes, wait: rule.waitMinutes, zones: rule.zoneIds.join(', ') }), route: '/watering-rule' },
+    { title: t('Air above crop limit (cucumber {temp})', { temp: formatTemp(cucumberMax, settings.units) }), note: t('Open on heat; close if a bed is too cold or all are 2° below their limits'), route: '/settings' },
+    { title: showWindow(settings.schedule.growLights, t), note: t('Grow lights on · No watering {time}', { time: showWindow(settings.schedule.noWatering, t) }), route: '/settings' },
   ] as const;
 
   return (
-    <VerdaSheet title="Control" subtitle={auto ? 'VERDA runs the rules for you' : 'You decide when devices run'} tabs>
-      <Segments items={modes} value={auto ? 'Auto' : 'Manual'} onChange={changeMode} />
+    <VerdaSheet title={t('Control')} subtitle={auto ? t('VERDA runs the rules for you') : t('You decide when devices run')} tabs>
+      <Segments items={modes} value={auto ? 'Auto' : 'Manual'} onChange={changeMode} labels={(item) => t(item)} />
       {/* Always one line, so the switches below do not jump when a command is sent or confirmed. */}
       {online ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[ui.title, message?.error && styles.error]}>
-          {pending ? 'Sending…' : message?.text ?? (auto ? 'Switch to Manual to control devices yourself' : 'Tap a switch to control a device')}
+          {pending ? t('Sending…') : message?.text ?? (auto ? t('Switch to Manual to control devices yourself') : t('Tap a switch to control a device'))}
         </Text>
       ) : (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[ui.note, styles.error]}>
-          Offline. Commands are paused until the connection is back.
+          {t('Offline. Commands are paused until the connection is back.')}
         </Text>
       )}
       {auto && <>
-        <Text style={ui.heading}>Rules</Text>
+        <Text style={ui.heading}>{t('Rules')}</Text>
         <View style={ui.card}>
           {rules.map((item, index) => (
             <Pressable key={item.route + index} accessibilityRole="button" onPress={() => router.push(item.route)}
@@ -106,15 +110,15 @@ export default function ControlScreen() {
             </Pressable>
           ))}
         </View>
-        <Text style={ui.heading}>Running now</Text>
-        {wateringWaits(zones, devices, settings).map((note) => <Text key={note} style={ui.note}>{note}</Text>)}
+        <Text style={ui.heading}>{t('Running now')}</Text>
+        {wateringWaits(zones, devices, settings, t).map((note) => <Text key={note} style={ui.note}>{note}</Text>)}
       </>}
       <View style={ui.card}>
         {status === 'loading' && <ActivityIndicator style={styles.loading} color={palette.green} />}
         {rows.map(({ device, title }, index) => (
           <View key={device.id} style={[ui.row, index > 0 && ui.divider]}>
             <View style={ui.badge}><Image source={icons[device.type]} style={device.type === 'ventilation' ? styles.wind : ui.icon} /></View>
-            <View style={ui.copy}><Text style={ui.title}>{title}</Text><Text style={ui.note}>{auto ? `Auto. ${stateText(device)}` : stateText(device)}</Text></View>
+            <View style={ui.copy}><Text style={ui.title}>{title}</Text><Text style={ui.note}>{auto ? `${t('Auto')}. ${stateText(device)}` : stateText(device)}</Text></View>
             <Switch accessibilityLabel={title} value={device.isOn} onValueChange={(value) => toggle(device, value, title)}
               disabled={auto || !online || pending !== null}
               trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
@@ -122,15 +126,15 @@ export default function ControlScreen() {
         ))}
       </View>
       {!auto && <>
-        <Text style={ui.note}>Other beds: open the zone on the Map to water it.</Text>
+        <Text style={ui.note}>{t('Other beds: open the zone on the Map to water it.')}</Text>
         <View style={styles.tip}>
           <Image source={require('../../assets/verda/tabs/info.png')} style={ui.icon} />
           <View style={ui.copy}>
-            <Text style={ui.title}>Rules are paused in Manual</Text>
-            <Text style={ui.note}>Switch to Auto and VERDA waters and ventilates by itself.</Text>
+            <Text style={ui.title}>{t('Rules are paused in Manual')}</Text>
+            <Text style={ui.note}>{t('Switch to Auto and VERDA waters and ventilates by itself.')}</Text>
           </View>
         </View>
-        <Button label="Switch to Auto" onPress={() => changeMode('Auto')} />
+        <Button label={t('Switch to Auto')} onPress={() => changeMode('Auto')} />
       </>}
     </VerdaSheet>
   );

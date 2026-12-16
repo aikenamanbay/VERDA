@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { strings, translator } from '../src/i18n/strings.ts';
 import {
-  allAlerts, automationCommands, defaultSettings, inWindow, parseSettings, stampChanges, validateSettings,
+  allAlerts, automationCommands, defaultSettings, inWindow, parseSettings, reasonText, stampChanges, validateSettings,
 } from '../src/data/model.ts';
 
 const zone = (id, crop, values = {}) => ({
@@ -21,6 +22,7 @@ const devices = (extra = {}) => ({
   ...extra,
 });
 const noon = new Date(2026, 11, 8, 12, 0);
+const [en, ru, kk] = ['en', 'ru', 'kk'].map(translator);
 
 test('20% soil in a rule zone at a 30% threshold starts watering for the rule minutes', () => {
   const commands = automationCommands([zone('B', 'Cucumber', { soilMoisture: 20 })], devices(), defaultSettings, noon);
@@ -55,7 +57,7 @@ test('45 °C opens the vents and raises a heat alert with the right zone', () =>
   const zones = [zone('A', 'Tomato', { airTemp: 45 }), zone('B', 'Cucumber')];
   const commands = automationCommands(zones, devices(), defaultSettings, noon);
   assert.deepEqual(commands.map((c) => [c.deviceId, c.isOn]), [['roof-vents', true]]);
-  const alerts = allAlerts(zones, defaultSettings);
+  const alerts = allAlerts(zones, defaultSettings, undefined, en);
   assert.equal(alerts[0].zoneId, 'A');
   assert.equal(alerts[0].kind, 'heat');
   assert.match(alerts[0].detail, /45°, limit 28°/);
@@ -68,21 +70,21 @@ test('vents opened by the rule close when every bed is 2° under its limit', () 
 });
 
 test('values inside the limits give no alerts', () => {
-  assert.equal(allAlerts([zone('C', 'Lettuce')], defaultSettings).length, 0);
+  assert.equal(allAlerts([zone('C', 'Lettuce')], defaultSettings, undefined, en).length, 0);
 });
 
 test('a −50% threshold is rejected', () => {
   const bad = { ...defaultSettings, rules: { ...defaultSettings.rules, soilMoistureBelow: -50 } };
-  assert.match(validateSettings(bad), /0 to 100/);
+  assert.match(validateSettings(bad, en), /0 to 100/);
   const badLimit = parseSettings({ cropProfiles: { Cucumber: { soilMoistureMin: -50 } } });
-  assert.match(validateSettings(badLimit), /between 0 and 100/);
-  assert.equal(validateSettings(defaultSettings), null);
+  assert.match(validateSettings(badLimit, en), /between 0 and 100/);
+  assert.equal(validateSettings(defaultSettings, en), null);
 });
 
 test('schedule windows can cross midnight', () => {
   assert.equal(inWindow('22:00 to 06:00', new Date(2026, 0, 1, 23, 0)), true);
   assert.equal(inWindow('22:00 to 06:00', new Date(2026, 0, 1, 12, 0)), false);
-  assert.equal(validateSettings({ ...defaultSettings, schedule: { growLights: '6 am', noWatering: '22:00 to 06:00' } }) !== null, true);
+  assert.equal(validateSettings({ ...defaultSettings, schedule: { growLights: '6 am', noWatering: '22:00 to 06:00' } }, en) !== null, true);
 });
 
 test('the Week 3 settings layout is still read', () => {
@@ -108,4 +110,30 @@ test('a value edited by hand in the console gets a fresh update time; the simula
 test('a shared vent stays closed while another bed is too cold', () => {
   const zones = [zone('A', 'Tomato', { airTemp: 45 }), zone('C', 'Lettuce', { airTemp: 5 })];
   assert.equal(automationCommands(zones, devices(), defaultSettings, noon).length, 0);
+});
+
+test('every text has a Russian and a Kazakh version with the same {parameters}', () => {
+  const names = (text) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort().join();
+  for (const [key, translations] of Object.entries(strings)) {
+    assert.equal(translations.length, 2, key);
+    for (const text of translations) for (const form of text.split('|')) assert.equal(names(form), names(key), `${key} → ${form}`);
+    if (key.includes('|')) assert.equal(translations[0].split('|').length, 3, `Russian needs 3 forms: ${key}`);
+  }
+});
+
+test('plurals follow each language', () => {
+  const beds = '{n} bed needs you|{n} beds need you';
+  assert.deepEqual([1, 2].map((n) => en(beds, { n })), ['1 bed needs you', '2 beds need you']);
+  assert.deepEqual([1, 2, 5, 11, 21].map((n) => ru(beds, { n })),
+    ['1 грядка ждёт вас', '2 грядки ждут вас', '5 грядок ждут вас', '11 грядок ждут вас', '21 грядка ждёт вас']);
+  assert.equal(kk(beds, { n: 3 }), '3 жүйек сізді күтуде');
+});
+
+test('alerts and the English device log are shown in the chosen language', () => {
+  const hot = allAlerts([zone('A', 'Tomato', { airTemp: 45 })], defaultSettings, undefined, ru)[0];
+  assert.equal(hot.title, 'Зона A перегревается');
+  assert.equal(hot.detail, '45°, лимит 28°. Откройте форточки.');
+  assert.equal(reasonText('Soil 20% < 30% in Zone B', ru), 'Почва 20% < 30% в зоне B');
+  assert.equal(reasonText('Soil 20% < 30% in Zone B', en), 'Soil 20% < 30% in Zone B');
+  assert.equal(reasonText('something new', kk), 'something new');
 });

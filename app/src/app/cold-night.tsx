@@ -7,8 +7,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { authText, palette, screenSpacing } from '@/components/verda-auth';
 import { formatTemp, localDate, useGreenhouse, VENTS } from '@/data';
+import { useLanguage } from '@/i18n';
 
 export default function ColdNightScreen() {
+  const { t } = useLanguage();
   // Opened from Home or from Alerts; Back returns there.
   const { from } = useLocalSearchParams<{ from?: string }>();
   const backTo = from === 'alerts' ? '/alerts' : '/home';
@@ -19,7 +21,7 @@ export default function ColdNightScreen() {
   const ventsClosed = vents ? !vents.isOn : false;
   const covered = checklist.seedlingsCovered;
   const remaining = Number(!ventsClosed) + Number(!covered);
-  const riskZones = forecast?.riskZones.length ? `Zones ${forecast.riskZones.join(' and ')}` : 'All beds';
+  const riskZones = forecast?.riskZones.length ? t('Zones {zones}', { zones: forecast.riskZones.join(', ') }) : t('All beds');
   const tonight = forecast ? forecast.forecastDate >= localDate() : false;
   const frost = !!forecast && forecast.outdoorLow <= 0;
 
@@ -29,17 +31,17 @@ export default function ColdNightScreen() {
     try {
       await action();
     } catch (cause) {
-      setProblem(cause instanceof Error ? cause.message : 'Could not save. Try again.');
+      setProblem(cause instanceof Error ? cause.message : t('Could not save. Try again.'));
     } finally {
       setBusy(null);
     }
   }
   const tasks = [
-    { key: 'vents', title: ventsClosed ? 'Vents closed' : 'Vents are open', note: ventsClosed ? 'Confirmed by the greenhouse' : 'Beds lose heat fast', done: ventsClosed, action: 'Close',
+    { key: 'vents', title: ventsClosed ? t('Vents closed') : t('Vents are open'), note: ventsClosed ? t('Confirmed by the greenhouse') : t('Beds lose heat fast'), done: ventsClosed, action: t('Close'),
       press: () => run('vents', () => setDevice(VENTS, false)) },
-    { key: 'cover', title: covered ? 'Seedlings covered' : 'Cover the seedlings',
-      note: covered ? `You confirmed${checklist.coveredAt ? ` at ${checklist.coveredAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}` : riskZones,
-      done: covered, action: 'Done', press: () => run('cover', () => setSeedlingsCovered(true)) },
+    { key: 'cover', title: covered ? t('Seedlings covered') : t('Cover the seedlings'),
+      note: covered ? (checklist.coveredAt ? t('You confirmed at {time}', { time: checklist.coveredAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }) : t('You confirmed')) : riskZones,
+      done: covered, action: t('Done'), press: () => run('cover', () => setSeedlingsCovered(true)) },
   ];
 
   return (
@@ -50,24 +52,24 @@ export default function ColdNightScreen() {
         <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
           <View style={styles.hero}>
             <View style={styles.pageHeader}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Back"
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Back')}
                 onPress={() => router.dismissTo(backTo)} style={styles.back}>
                 <Image source={require('../../assets/verda/alerts/back.png')} style={styles.backIcon} />
               </Pressable>
-              <Text style={styles.light}>Verda Greenhouse · Almaty dacha</Text>
+              <Text style={styles.light}>Verda Greenhouse · {t('Almaty dacha')}</Text>
             </View>
             <View style={styles.heading}>
-              <Text accessibilityRole="header" style={authText.title}>Cold Night</Text>
-              <Text style={styles.light}>{status === 'loading' ? 'Loading…' : !forecast ? 'No forecast yet' : remaining === 2 ? '2 things to do' : remaining === 1 ? '1 thing left' : 'You can leave now'}</Text>
+              <Text accessibilityRole="header" style={authText.title}>{t('Cold Night')}</Text>
+              <Text style={styles.light}>{status === 'loading' ? t('Loading…') : !forecast ? t('No forecast yet') : remaining > 0 ? t('{n} thing left|{n} things to do', { n: remaining }) : t('You can leave now')}</Text>
             </View>
           </View>
           <View style={styles.sheet}>
             <View style={styles.card}>
               <View style={styles.header}>
-                <Text style={styles.muted}>{remaining === 0 ? 'Ready for tonight' : !frost ? 'No frost expected' : tonight ? 'Frost tonight' : `Forecast for ${forecast?.forecastDate}`}</Text>
+                <Text style={styles.muted}>{remaining === 0 ? t('Ready for tonight') : !frost ? t('No frost expected') : tonight ? t('Frost tonight') : t('Forecast for {date}', { date: forecast.forecastDate })}</Text>
                 <Image source={require('../../assets/verda/home/frost-symbol.png')} tintColor="#C5D4EA" style={styles.snow} />
               </View>
-              <View style={styles.forecast}><Text style={styles.temperature}>{forecast ? formatTemp(forecast.outdoorLow, settings.units) : '—'}</Text><Text style={styles.muted}>{forecast ? `at ${forecast.lowAt} · ${forecast.forecastDate}\n${forecast.source === 'Open-Meteo' ? 'Open-Meteo forecast, Almaty' : 'Test forecast'}` : 'No forecast loaded'}</Text></View>
+              <View style={styles.forecast}><Text style={styles.temperature}>{forecast ? formatTemp(forecast.outdoorLow, settings.units) : '—'}</Text><Text style={styles.muted}>{forecast ? `${t('at {time} · {date}', { time: forecast.lowAt, date: forecast.forecastDate })}\n${forecast.source === 'Open-Meteo' ? t('Open-Meteo forecast, Almaty') : t('Test forecast')}` : t('No forecast loaded')}</Text></View>
               {tasks.map((task, index) => (
                 <View key={task.key} style={[styles.task, index > 0 && styles.separator]}>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={task.title}
@@ -84,13 +86,13 @@ export default function ColdNightScreen() {
                       style={[styles.action, !online && styles.disabled]}><Text style={styles.actionText}>{task.action}</Text></Pressable>)}
                 </View>
               ))}
-              {remaining === 0 && <Text accessibilityRole="alert" style={styles.ready}>You can leave now. The checklist is saved for {forecast?.forecastDate ?? 'tonight'}.</Text>}
+              {remaining === 0 && <Text accessibilityRole="alert" style={styles.ready}>{t('You can leave now. The checklist is saved.')}</Text>}
             </View>
             {problem && <Text accessibilityRole="alert" style={styles.problem}>{problem}</Text>}
-            {!online && <Text accessibilityRole="alert" style={styles.problem}>Offline. The checklist will be editable when the connection is back.</Text>}
+            {!online && <Text accessibilityRole="alert" style={styles.problem}>{t('Offline. The checklist will be editable when the connection is back.')}</Text>}
             <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/map', params: { frost: 'yes' } })} style={styles.mapLink}>
               <View style={styles.taskCopy}>
-                <Text style={styles.mapTitle}>View frost risk map</Text>
+                <Text style={styles.mapTitle}>{t('View frost risk map')}</Text>
                 <Text style={styles.mapNote}>{riskZones}</Text>
               </View>
               <Image source={require('../../assets/verda/alerts/chevron.png')} style={styles.backIcon} />
