@@ -116,7 +116,7 @@ export async function fetchGreenhouseHistory(period: 'Day' | 'Week' | 'Year', zo
   const historyQuery = query(
     collection(db, 'greenhouses', greenhouseId, 'history'),
     orderBy('timestamp', 'desc'),
-    limit(1000),
+    limit(5000),
   );
   const snapshot = await getDocs(historyQuery);
   const now = Date.now();
