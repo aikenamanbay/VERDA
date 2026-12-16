@@ -64,6 +64,21 @@ export function nextReadings(zoneId, current, hour) {
   };
 }
 
+function isWithinSchedule(range, hour) {
+  const [start, end] = String(range ?? '').split(' to ');
+  const parse = (value) => {
+    const match = /^(\\d{2}):(\\d{2})$/.exec(value ?? '');
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  };
+  const startMinute = parse(start);
+  const endMinute = parse(end);
+  if (startMinute === null || endMinute === null) return false;
+  const current = hour * 60;
+  return startMinute <= endMinute
+    ? current >= startMinute && current < endMinute
+    : current >= startMinute || current < endMinute;
+}
+
 async function run() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT is not set. Add the service-account JSON as a GitHub secret.');
@@ -85,6 +100,8 @@ async function run() {
   const wateringRule = settings.watering ?? { threshold: 30, zones: ['B', 'E'] };
   const profiles = settings.profiles ?? {};
   const slot = Math.floor(Date.now() / (30 * 60 * 1000));
+  const quietHours = isWithinSchedule(settings.quiet || '22:00 to 06:00', hour);
+  const scheduledLights = isWithinSchedule(settings.lights || '06:00 to 08:00', hour);
   if (zones.empty) throw new Error(`No zones in greenhouses/${GREENHOUSE_ID}/zones`);
 
   const batch = db.batch();
@@ -98,7 +115,7 @@ async function run() {
     const next = nextReadings(doc.id, data, hour);
     const waterOn = deviceStates.get(`${doc.id}_watering`)?.enabled === true;
     const ventsOn = deviceStates.get(`${doc.id}_vents`)?.enabled === true;
-    const lightsOn = deviceStates.get(`${doc.id}_growLights`)?.enabled === true;
+    const lightsOn = settings.mode === 'Auto' ? scheduledLights : deviceStates.get(`${doc.id}_growLights`)?.enabled === true;
     const heaterOn = deviceStates.get(`${doc.id}_heater`)?.enabled === true;
     next.soilMoisture = clamp(next.soilMoisture + (waterOn ? 8 : 0), 0, 100);
     next.airTemp = clamp(next.airTemp + (heaterOn ? 2 : 0) - (ventsOn ? 2 : 0), -10, 45);
@@ -125,10 +142,23 @@ async function run() {
     }
 
     if (settings.mode === 'Auto') {
+      const previousWatering = deviceStates.get(`${doc.id}_watering`);
+      const previousVents = deviceStates.get(`${doc.id}_vents`);
+      const previousLights = deviceStates.get(`${doc.id}_growLights`);
+      const lastChanged = previousWatering?.updatedAt?.toDate?.().getTime?.() ?? 0;
+      const cooldownReady = !lastChanged || Date.now() - lastChanged >= Number(wateringRule.wait ?? 30) * 60 * 1000;
       const selectedForWatering = (wateringRule.zones ?? []).includes(doc.id);
-      const shouldWater = selectedForWatering && next.soilMoisture < Number(profile.soilMin ?? wateringRule.threshold);
+      const shouldWater = !quietHours && selectedForWatering
+        && next.soilMoisture < Number(profile.soilMin ?? wateringRule.threshold)
+        && (previousWatering?.enabled === true || cooldownReady);
       const shouldVent = next.airTemp > Number(profile.airMax);
-      for (const [device, enabled] of [['watering', shouldWater], ['vents', shouldVent]]) {
+      const nextDevices = [
+        ['watering', shouldWater, previousWatering],
+        ['vents', shouldVent, previousVents],
+        ['growLights', scheduledLights, previousLights],
+      ];
+      for (const [device, enabled, previous] of nextDevices) {
+        if (previous?.enabled === enabled || (!previous && !enabled)) continue;
         batch.set(greenhouseRef.collection('devices').doc(`${doc.id}_${device}`), {
           zoneId: doc.id, device, enabled, source: 'automation', updatedAt,
         }, { merge: true });
