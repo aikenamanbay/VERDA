@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const beds = [
   { id: 'A', crop: 'Tomato', plants: 24, temp: 31, soil: 63, humidity: 64, light: 42, days: 62, night: 17, map: require('../../assets/verda/zones/bed-A.webp'), hero: require('../../assets/verda/zones/zone-A.webp') },
@@ -55,6 +56,20 @@ const DemoContext = createContext<{
   coverSeedlings: () => void;
 } | null>(null);
 
+type PersistedDemoState = {
+  settings?: DemoSettings;
+  mode?: 'Manual' | 'Auto';
+  lights?: boolean;
+  heater?: boolean;
+  pushAlerts?: boolean;
+  rule?: WateringRule;
+  zoneDevices?: ZoneDevices;
+  ventsClosed?: boolean;
+  covered?: boolean;
+};
+
+const DEMO_STORAGE_KEY = 'verda-demo-state-v1';
+
 export function DemoProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<DemoSettings>({ profiles: {}, lights: '06:00 to 08:00', quiet: '22:00 to 06:00', unit: 'Celsius' });
   const [mode, setMode] = useState<'Manual' | 'Auto'>('Manual');
@@ -70,6 +85,40 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const watering = zoneDevices.B?.water ?? false;
   const [ventsClosed, setVentsClosed] = useState(false);
   const [covered, setCovered] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(DEMO_STORAGE_KEY).then((raw) => {
+      if (!active) return;
+      if (raw) {
+        try {
+          const saved = JSON.parse(raw) as PersistedDemoState;
+          if (saved.settings) setSettings(saved.settings);
+          if (saved.mode === 'Manual' || saved.mode === 'Auto') setMode(saved.mode);
+          if (typeof saved.lights === 'boolean') setLights(saved.lights);
+          if (typeof saved.heater === 'boolean') setHeater(saved.heater);
+          if (typeof saved.pushAlerts === 'boolean') setPushAlerts(saved.pushAlerts);
+          if (saved.rule) setRule(saved.rule);
+          if (saved.zoneDevices) setZoneDevices(saved.zoneDevices);
+          if (typeof saved.ventsClosed === 'boolean') setVentsClosed(saved.ventsClosed);
+          if (typeof saved.covered === 'boolean') setCovered(saved.covered);
+        } catch {
+          AsyncStorage.removeItem(DEMO_STORAGE_KEY).catch(() => undefined);
+        }
+      }
+    }).catch(() => undefined).finally(() => {
+      if (active) setHydrated(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const saved: PersistedDemoState = { settings, mode, lights, heater, pushAlerts, rule, zoneDevices, ventsClosed, covered };
+    AsyncStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(saved)).catch(() => undefined);
+  }, [hydrated, settings, mode, lights, heater, pushAlerts, rule, zoneDevices, ventsClosed, covered]);
+
   return (
     <DemoContext.Provider value={{ settings, setSettings, mode, setMode, lights, setLights, heater, setHeater, pushAlerts, setPushAlerts, rule, setRule,
       zoneDevices, setZoneDevice, cooling, watering, ventsClosed, covered,

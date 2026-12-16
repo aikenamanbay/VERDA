@@ -30,9 +30,21 @@ Team responsibilities are listed above. Application development starts in Week 3
 | 1 | Idea and team ([project charter PDF](docs/VERDA-Week1-Project-Charter.pdf)) | Complete |
 | 2 | Design ([documentation](docs/week2-review/README.md), [PDF](docs/week2-review/VERDA-Week2-Design-Supplement.pdf), [app diagram](design/week2-review/architecture.svg)) | Prototype and documents available |
 | 3 | App skeleton and test data | Complete: all screens in `app/`, login with Firebase Auth, Home reads Firestore |
-| 4 | Login, dashboard and device control (M1–M3) | Planned |
-| 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Planned |
-| 6 | Signature feature and final defense | Planned |
+| 4 | Login, dashboard and device control (M1–M3) | UI and Firebase sign-in/read screens present; device writes and live refresh still require Firebase integration |
+| 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Screens and demo interactions present; automation, live alerts, Firestore history/settings persistence and full offline recovery are not yet production-wired |
+| 6 | Signature feature and final defense | Cold Night and frost map screens present; forecast is demo data; final video and presentation materials are in docs/week6/ |
+
+## Weeks 4–6 delivery pack
+
+- [Week 4 implementation and acceptance checklist](docs/week4/README.md)
+- [Week 5 implementation and acceptance checklist](docs/week5/README.md)
+- [Week 5 presentation slide outline](docs/week5/presentation.md)
+- [Week 6 final feature and defense pack](docs/week6/README.md)
+- [Week 6 presentation slide outline](docs/week6/presentation.md)
+- [Demo video storyboard and narration](docs/week6/demo-video-script.md)
+- [QA checklist](docs/QA-WEEKS-4-6.md)
+
+**Important:** the existing UI includes prototype/demo state. Do not describe device actions, push notifications, automatic rules, forecast values or history charts as live hardware/cloud features until the corresponding Firebase services and tests are connected. The app currently reads greenhouse zone measurements from Firestore; the simulator writes test readings when its GitHub Actions secret is configured.
 
 ## Current Figma prototype
 

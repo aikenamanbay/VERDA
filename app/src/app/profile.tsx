@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { palette } from '@/components/verda-auth';
 import { useVerdaDemo } from '@/components/verda-demo';
+import { signOut } from '@/data';
 import { sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
 
 const links = [
@@ -13,6 +14,15 @@ const links = [
 
 export default function ProfileScreen() {
   const { pushAlerts, setPushAlerts } = useVerdaDemo();
+
+  async function handleLogout() {
+    try {
+      await signOut();
+      router.replace('/');
+    } catch {
+      Alert.alert('Could not log out', 'Check your connection and try again.');
+    }
+  }
   return (
     <VerdaSheet title="Profile" tabs>
       <View style={styles.identity}>
@@ -35,7 +45,7 @@ export default function ProfileScreen() {
             trackColor={{ true: palette.green, false: palette.switchOff }} ios_backgroundColor={palette.switchOff} />
         </View>
       </View>
-      <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/')} style={styles.logout}>
+      <Pressable accessibilityRole="button" onPress={handleLogout} style={styles.logout}>
         <Text style={styles.logoutText}>Log out</Text>
       </Pressable>
     </VerdaSheet>
