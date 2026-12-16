@@ -37,7 +37,7 @@ export default function AlertsScreen() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   async function openAlert(alert: GreenhouseAlert) {
     if (!alert.read) {
