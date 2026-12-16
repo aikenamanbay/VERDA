@@ -137,26 +137,53 @@ export async function fetchGreenhouseHistory(period: 'Day' | 'Week' | 'Year', zo
     .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 }
 
+function isWithinSchedule(range: string, date = new Date()): boolean {
+  const [start, end] = range.split(' to ');
+  const parse = (value: string) => {
+    const match = /^(\\d{2}):(\\d{2})$/.exec(value ?? '');
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  };
+  const startMinute = parse(start);
+  const endMinute = parse(end);
+  if (startMinute === null || endMinute === null) return false;
+  const current = date.getHours() * 60 + date.getMinutes();
+  return startMinute <= endMinute
+    ? current >= startMinute && current < endMinute
+    : current >= startMinute || current < endMinute;
+}
+
 export async function runGreenhouseAutomation(): Promise<Record<string, { watering: boolean; vents: boolean }>> {
   const { user, db } = await ownerDb();
-  const [settingsSnapshot, zones] = await Promise.all([
+  const [settingsSnapshot, zones, deviceSnapshot] = await Promise.all([
     getDoc(doc(db, 'greenhouses', greenhouseId, 'settings', 'preferences')),
     fetchZones(),
+    getDocs(collection(db, 'greenhouses', greenhouseId, 'devices')),
   ]);
   const settings = settingsSnapshot.exists() ? settingsSnapshot.data() as Partial<GreenhouseLimits> : {};
   if (settings.mode !== 'Auto') return {};
   const states: Record<string, { watering: boolean; vents: boolean }> = {};
   const watering = settings.watering ?? { threshold: 30, minutes: 2, wait: 30, zones: ['B', 'E'] };
   const profiles = settings.profiles ?? {};
+  const deviceStates = new Map(deviceSnapshot.docs.map((item) => [item.id, item.data()]));
+  const quiet = isWithinSchedule(settings.quiet ?? '22:00 to 06:00');
+  const lightsOn = isWithinSchedule(settings.lights ?? '06:00 to 08:00');
   for (const zone of zones) {
     const profile = profiles[zone.crop] ?? { airMax: '28', soilMin: '30' };
-    const shouldWater = watering.zones.includes(zone.id) && zone.soilMoisture < Number(profile.soilMin ?? watering.threshold);
+    const previousWatering = deviceStates.get(zone.id + '_watering');
+    const lastChanged = previousWatering?.updatedAt instanceof Timestamp ? previousWatering.updatedAt.toDate().getTime() : 0;
+    const cooldownReady = !lastChanged || Date.now() - lastChanged >= Number(watering.wait ?? 30) * 60 * 1000;
+    const shouldWater = !quiet && watering.zones.includes(zone.id)
+      && zone.soilMoisture < Number(profile.soilMin ?? watering.threshold)
+      && (previousWatering?.enabled === true || cooldownReady);
     const shouldVent = zone.airTemp > Number(profile.airMax ?? 28);
     states[zone.id] = { watering: shouldWater, vents: shouldVent };
-    await Promise.all([
-      saveDeviceState(zone.id, 'watering', shouldWater),
-      saveDeviceState(zone.id, 'vents', shouldVent),
-    ]);
+    const previousVents = deviceStates.get(zone.id + '_vents');
+    const previousLights = deviceStates.get(zone.id + '_growLights');
+    const writes: Promise<void>[] = [];
+    if (previousWatering?.enabled !== shouldWater) writes.push(saveDeviceState(zone.id, 'watering', shouldWater));
+    if (previousVents?.enabled !== shouldVent) writes.push(saveDeviceState(zone.id, 'vents', shouldVent));
+    if (previousLights?.enabled !== lightsOn) writes.push(saveDeviceState(zone.id, 'growLights', lightsOn));
+    await Promise.all(writes);
   }
   await setDoc(doc(db, 'greenhouses', greenhouseId, 'automation', 'last-run'), {
     ownerId: user.uid,
