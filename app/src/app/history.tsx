@@ -1,49 +1,66 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { palette } from '@/components/verda-auth';
 import { beds } from '@/components/verda-demo';
 import { Segments, sheetStyles as ui, VerdaSheet } from '@/components/verda-sheet';
+import { cloudErrorMessage, fetchGreenhouseHistory, type HistoryPoint } from '@/data';
 
 const periods = ['Day', 'Week', 'Year'] as const;
 const filters = ['All', ...beds.map((bed) => bed.id)] as const;
 
-const history = {
-  Day: {
-    labels: ['00', '06', '12', '18', '24'],
-    soil: [36, 29, 22, 48, 43], air: [20, 21, 25, 26, 22], humidity: [72, 66, 57, 61, 68],
-    captions: ['Dry until watering at 12:44', 'Peak 27° at 15:00', 'In range all day'],
-  },
-  Week: {
-    labels: ['Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed'],
-    soil: [58, 52, 45, 35, 27, 22, 44], air: [22, 24, 25, 27, 23, 20, 24], humidity: [66, 73, 88, 80, 67, 64, 72],
-    captions: ['Too dry Mon to Tue, 22% at the lowest', '20° to 27°, always in range', 'Condensation risk Sat night'],
-  },
-  Year: {
-    labels: ['Nov', 'Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov'],
-    soil: [56, 54, 49, 41, 24, 22, 43], air: [20, 20, 23, 27, 26, 23, 21], humidity: [78, 85, 81, 70, 64, 70, 79],
-    captions: ['Driest Jul to Sep, 22% at the lowest', 'Warmest in May, 27° on average', 'Condensation risk in winter'],
-  },
-};
+function chartLabel(date: Date, period: (typeof periods)[number]) {
+  if (period === 'Day') return date.toLocaleTimeString('en-GB', { hour: '2-digit' });
+  if (period === 'Week') return date.toLocaleDateString('en-GB', { weekday: 'short' });
+  return date.toLocaleDateString('en-GB', { month: 'short' });
+}
 
-function ReadingChart({ title, caption, color, series, labels, ticks, unit, threshold, highlight }: {
-  title: string; caption: string; color: string; series: number[]; labels: string[];
-  ticks: readonly [number, number, number]; unit: string; threshold?: number; highlight?: boolean;
+function average(values: number[]) {
+  return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length * 10) / 10 : 0;
+}
+
+function buildSeries(points: HistoryPoint[], period: (typeof periods)[number]) {
+  const buckets = new Map<number, HistoryPoint[]>();
+  for (const point of points) {
+    const date = point.timestamp;
+    const key = period === 'Day'
+      ? new Date(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours()).getTime()
+      : period === 'Week'
+        ? new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+        : new Date(date.getFullYear(), date.getMonth(), 1).getTime();
+    buckets.set(key, [...(buckets.get(key) ?? []), point]);
+  }
+  const rows = [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([time, items]) => ({
+    date: new Date(time),
+    soil: average(items.map((item) => item.soilMoisture)),
+    air: average(items.map((item) => item.airTemp)),
+    humidity: average(items.map((item) => item.airHumidity)),
+  }));
+  if (rows.length <= 12) return rows;
+  const step = (rows.length - 1) / 11;
+  return Array.from({ length: 12 }, (_, index) => rows[Math.round(index * step)]);
+}
+
+function ReadingChart({ title, color, series, labels, unit, threshold, max, min }: {
+  title: string; color: string; series: number[]; labels: string[]; unit: string;
+  threshold: number; max: number; min: number;
 }) {
-  const y = (value: number) => 92 - ((value - ticks[2]) / (ticks[0] - ticks[2])) * 84;
-  const points = series.map((value, index) => `${5 + index * (270 / (series.length - 1))},${y(value)}`).join(' ');
-  const grid = ticks.map((tick) => `<path d="M5 ${y(tick)} H275" stroke="#E1E7E0"/>`).join('');
-  const warning = threshold === undefined ? '' : `<path d="M5 ${y(threshold)} H275" stroke="#B3261E" stroke-dasharray="4 4"/>`;
-  const shade = highlight ? '<rect x="171" y="8" width="78" height="84" fill="#FFF1D2"/>' : '';
-  const graph = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 100" preserveAspectRatio="none">${shade}${grid}${warning}<polyline points="${points}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const y = (value: number) => 92 - ((value - min) / (max - min)) * 84;
+  const points = series.length > 1
+    ? series.map((value, index) => `${5 + index * (270 / (series.length - 1))},${y(value)}`).join(' ')
+    : `5,${y(series[0] ?? min)} 275,${y(series[0] ?? min)}`;
+  const grid = [max, (max + min) / 2, min].map((tick) => `<path d="M5 ${y(tick)} H275" stroke="#E1E7E0"/>`).join('');
+  const warning = `<path d="M5 ${y(threshold)} H275" stroke="#B3261E" stroke-dasharray="4 4"/>`;
+  const graph = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 100" preserveAspectRatio="none">${grid}${warning}<polyline points="${points}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   return (
     <View style={styles.chart}>
       <Text style={ui.note}>{title}</Text>
-      <Text style={ui.title}>{caption}</Text>
       <View style={styles.graphRow}>
         <Image source={{ uri: `data:image/svg+xml;base64,${btoa(graph)}` }} contentFit="fill" style={styles.graph} />
-        <View style={styles.ticks}>{ticks.map((tick) => <Text key={tick} style={ui.note}>{tick}{unit}</Text>)}</View>
+        <View style={styles.ticks}>
+          {[max, (max + min) / 2, min].map((tick) => <Text key={tick} style={ui.note}>{Math.round(tick)}{unit}</Text>)}
+        </View>
       </View>
       <View style={styles.labels}>{labels.map((label, index) => <Text key={index} style={styles.axis}>{label}</Text>)}</View>
     </View>
@@ -53,16 +70,30 @@ function ReadingChart({ title, caption, color, series, labels, ticks, unit, thre
 export default function HistoryScreen() {
   const [period, setPeriod] = useState<(typeof periods)[number]>('Week');
   const [zone, setZone] = useState<(typeof filters)[number]>('B');
+  const [points, setPoints] = useState<HistoryPoint[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const bed = beds.find((item) => item.id === zone);
-  const selected = history[period];
-  const soil = zone === 'B' ? selected.soil : selected.soil.map((value) => Math.min(79, value + (bed ? Math.round((bed.soil - 28) / 2) : 17)));
-  const air = zone === 'B' ? selected.air : selected.air.map((value) => Math.min(30, value + (bed ? Math.round((bed.temp - 24) / 2) : 0)));
-  const humidity = zone === 'B' ? selected.humidity : selected.humidity.map((value) => Math.min(99, value + (bed ? bed.humidity - 68 : 1)));
-  const subtitles = zone === 'B' ? selected.captions : [
-    `Lowest reading ${Math.min(...soil)}%`,
-    `${Math.min(...air)}° to ${Math.max(...air)}°`,
-    `Highest reading ${Math.max(...humidity)}%`,
-  ];
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setPoints(await fetchGreenhouseHistory(period, zone));
+    } catch (cause) {
+      setError(cloudErrorMessage(cause));
+      setPoints([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [period, zone]);
+
+  useEffect(() => { void load(); }, [load]);
+  const series = useMemo(() => buildSeries(points, period), [points, period]);
+  const labels = series.map((item) => chartLabel(item.date, period));
+  const soil = series.map((item) => item.soil);
+  const air = series.map((item) => item.air);
+  const humidity = series.map((item) => item.humidity);
 
   return (
     <VerdaSheet title="History" subtitle={bed ? `Zone ${bed.id}, ${bed.crop.toLowerCase()}` : 'All zones'} tabs>
@@ -75,12 +106,23 @@ export default function HistoryScreen() {
           </Pressable>
         ))}
       </View>
-      <ReadingChart title="Soil moisture" caption={subtitles[0]} color="#F3A220" series={soil} labels={selected.labels}
-        ticks={[80, 40, 0]} unit="%" threshold={30} highlight={zone === 'B' && period === 'Week'} />
-      <ReadingChart title="Air temperature" caption={subtitles[1]} color="#1F8A4C" series={air} labels={selected.labels}
-        ticks={[30, 20, 10]} unit="°" threshold={28} />
-      <ReadingChart title="Air humidity" caption={subtitles[2]} color="#5596DE" series={humidity} labels={selected.labels}
-        ticks={[100, 70, 40]} unit="%" threshold={80} />
+      {loading && <ActivityIndicator color={palette.green} />}
+      {!!error && <View style={styles.message}><Text style={ui.title}>{error}</Text></View>}
+      {!loading && !error && points.length === 0 && (
+        <View style={styles.message}>
+          <Text style={ui.title}>No stored readings for this period</Text>
+          <Text style={ui.note}>History appears after the sensor simulator writes timestamped readings to Firestore.</Text>
+        </View>
+      )}
+      {series.length > 0 && <>
+        <Text style={ui.note}>{points.length} stored samples · values grouped by ${period.toLowerCase()} · units shown on each axis</Text>
+        <ReadingChart title="Soil moisture" color="#F3A220" series={soil} labels={labels}
+          min={0} max={100} unit="%" threshold={30} />
+        <ReadingChart title="Air temperature" color="#1F8A4C" series={air} labels={labels}
+          min={0} max={40} unit="°" threshold={28} />
+        <ReadingChart title="Air humidity" color="#5596DE" series={humidity} labels={labels}
+          min={0} max={100} unit="%" threshold={80} />
+      </>}
     </VerdaSheet>
   );
 }
@@ -97,4 +139,5 @@ const styles = StyleSheet.create({
   ticks: { width: 39, height: 100, justifyContent: 'space-between' },
   labels: { flexDirection: 'row', justifyContent: 'space-between', paddingRight: 45 },
   axis: { fontFamily: 'Onest', fontSize: 10, color: '#5F6D65' },
+  message: { backgroundColor: palette.white, borderRadius: 24, padding: 18, gap: 6 },
 });
