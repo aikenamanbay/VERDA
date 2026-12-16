@@ -27,7 +27,7 @@
 - Convert temperature display units without changing canonical Celsius values.
 - Save schedules and thresholds, then load them on next app start.
 
-**Current limitation:** the current settings form validates and updates shared in-memory context. It does not save to Firestore or survive an app restart. Automation does not yet consume the saved values.
+**Current limitation:** the settings and demo control state are saved locally on the device with AsyncStorage, so they can survive an app restart. They are not synced to Firestore, and automation does not yet evaluate live readings or issue device commands.
 
 ## M8 — No Internet
 - Show an offline state and the timestamp of the last successful reading.
