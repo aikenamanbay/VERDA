@@ -31,4 +31,4 @@ Signature feature · User journey · Validation · Final defense
 ## Slide 6 — Conclusion
 VERDA combines monitoring, clear guidance and a simple mobile workflow. The next stage is persistent Firebase data for each module and integration with real weather/device services.
 
-**Prototype note:** the −2°C forecast and checklist states are sample/demo values, not a live forecast or verified hardware actions.
+**Prototype note:** the −2°C forecast is a sample value; checklist state is stored locally, not a live forecast or verified hardware action.
