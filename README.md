@@ -38,7 +38,9 @@ Team responsibilities are listed above. Application development starts in Week 3
 
 - [Week 4 implementation and acceptance checklist](docs/week4/README.md)
 - [Week 5 implementation and acceptance checklist](docs/week5/README.md)
+- [Week 5 presentation slide outline](docs/week5/presentation.md)
 - [Week 6 final feature and defense pack](docs/week6/README.md)
+- [Week 6 presentation slide outline](docs/week6/presentation.md)
 - [Demo video storyboard and narration](docs/week6/demo-video-script.md)
 - [QA checklist](docs/QA-WEEKS-4-6.md)
 
