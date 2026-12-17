@@ -26,11 +26,11 @@ Aigerim, 37, grows tomato seedlings, cucumbers and lettuce in an unheated 6-bed 
 | Week | Deliverable | Status |
 |---|---|---|
 | 1 | Idea and team ([project charter PDF](docs/VERDA-Week1-Project-Charter.pdf)) | Complete |
-| 2 | Design ([documentation](docs/week2-review/README.md), [PDF](docs/week2-review/VERDA-Week2-Design-Supplement.pdf), [app diagram](design/week2-review/architecture.svg)) | Prototype and documents available |
+| 2 | Design ([documentation](docs/week2-review/README.md), [PDF](docs/week2-review/VERDA-Week2-Design-Supplement.pdf), [app diagram](design/week2-review/architecture.svg), [presentation](docs/week2/VERDA-Week2-Presentation.pdf)) | Prototype and documents available |
 | 3 | App skeleton and test data | Complete: all screens in `app/`, login with Firebase Auth, Home reads Firestore |
 | 4 | Login, dashboard and device control (M1–M3) | Complete: logout, clear sign-in errors, owner-only data, live Home/Map/Zone, device commands saved in Firestore |
-| 5 | Automation, alerts, history, settings and offline handling (M4–M8) | Complete: Auto watering rule, alerts with zone and reason, Day/Week history, validated settings, offline banner and recovery |
-| 6 | Signature feature and final defense | Cold Night checklist, Android APK build, [presentation](docs/week6/VERDA-Final-Defense.pptx), [demo video script](docs/week6/video-script.md) |
+| 5 | Automation, alerts, history, settings and offline handling (M4–M8) ([presentation](docs/week5/VERDA-Week5-Presentation.pdf)) | Complete: Auto watering rule, alerts with zone and reason, Day/Week history, validated settings, offline banner and recovery |
+| 6 | Signature feature and final defense | Cold Night checklist, Android APK build, [presentation](docs/week6/VERDA-Week6-Final-Presentation.pdf), [APK and demo video](https://github.com/aikenamanbay/VERDA/releases/tag/v1.0.0), [demo video script](docs/week6/video-script.md) |
 
 ## Current Figma prototype
 
@@ -136,6 +136,6 @@ The file appears at `app/android/app/build/outputs/apk/release/app-release.apk`.
 8. **Cold Night (signature):** Home → Frost tonight → vents closed → Cover the seedlings → Done → “You can leave now”. Reopen the app: the checklist is still saved for tonight.
 9. **After:** stop the simulator and run `node demo.mjs restore`.
 
-The presentation is [docs/week6/VERDA-Final-Defense.pptx](docs/week6/VERDA-Final-Defense.pptx) and the frame-by-frame video plan is [docs/week6/video-script.md](docs/week6/video-script.md).
+The presentation is [docs/week6/VERDA-Week6-Final-Presentation.pptx](docs/week6/VERDA-Week6-Final-Presentation.pptx) and the frame-by-frame video plan is [docs/week6/video-script.md](docs/week6/video-script.md).
 
 Never commit `.env.local`, passwords or service-account keys; they are in `.gitignore`.
